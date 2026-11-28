@@ -36,6 +36,7 @@ language, ready to study from.
 | Automatic retries | Rate limits, overloads and network errors are retried with backoff. After six failed attempts the run pauses instead of skipping a page. |
 | Nothing skipped silently | A page Claude declines, or an explanation cut short at the length limit, is marked in the document. |
 | Pause, resume, cancel | Progress is saved in the browser after every page, survives a reload, and the pages done so far can be downloaded at any time. |
+| Retry failed pages | After a run finishes, retry pages that failed while keeping the explanations already generated. |
 | Word export | Real headings (one per page, so the Word navigation pane lists every page), lists and tables. Page images keep their proportions. |
 | PDF export | An embedded Unicode font, so Greek letters, arrows and math symbols print correctly. |
 | Accessibility | Keyboard navigation, screen reader labels and a still background for reduced motion. |

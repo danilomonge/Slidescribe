@@ -234,8 +234,10 @@ function refreshUI() {
   runBtn.disabled = isRunning || !pdf || !hasValidKey() || !pages.length;
 
   const resumable = !isRunning && (status === 'paused' || status === 'error');
-  pauseBtn.disabled = !(isRunning || resumable) || cancelRequested || pauseRequested;
-  setButtonLabel(pauseBtn, resumable ? 'Resume' : (pauseRequested ? 'Pausing' : 'Pause'), resumable ? 'play' : 'pause');
+  const retryable = !isRunning && status === 'done' && pendingPages().length > 0;
+  pauseBtn.disabled = !(isRunning || resumable || retryable) || cancelRequested || pauseRequested;
+  const label = retryable ? 'Retry failed pages' : resumable ? 'Resume' : pauseRequested ? 'Pausing' : 'Pause';
+  setButtonLabel(pauseBtn, label, resumable || retryable ? 'play' : 'pause');
   cancelBtn.disabled = !(isRunning || status === 'paused' || status === 'error') || cancelRequested;
   resetBtn.disabled = !pdf && !currentRun;
 
@@ -368,10 +370,13 @@ async function startProcessing({ resume = false } = {}) {
   }
 }
 
+function pendingPages() {
+  return currentRun.pages.filter(pg => !pageResults.has(pg) || pageResults.get(pg).status === 'failed');
+}
+
 async function processRun() {
   const key = apiKey.value.trim();
-  // Pages that failed for a reason specific to them get another chance on resume.
-  const queue = currentRun.pages.filter(pg => !pageResults.has(pg) || pageResults.get(pg).status === 'failed');
+  const queue = pendingPages();
   let fatal = null;
   let exhausted = null;
   let unexpected = null;
