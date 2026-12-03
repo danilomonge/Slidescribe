@@ -156,6 +156,7 @@ cdp.on('Fetch.requestPaused', async ({ requestId, request }) => {
   if (step === 'overloaded') response = apiResponse({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }, 529, [{ name: 'retry-after', value: '0' }]);
   else if (step === 'refusal') response = apiResponse({ ...message(''), stop_reason: 'refusal', stop_details: { type: 'refusal', category: 'bio' }, content: [] });
   else if (step === 'truncated') response = apiResponse(message('# Partial\nThis explanation stops mid', 'max_tokens'));
+  else if (step === 'empty') response = apiResponse(message(''));
   else response = apiResponse(message(RICH));
   // A request the page aborted (cancel) can no longer be answered; that is expected.
   await cdp.send('Fetch.fulfillRequest', { requestId, ...response }).catch(error => {
@@ -329,6 +330,24 @@ await step('Haiku requests carry no fallback and a chosen language', async () =>
   assert.match(body.messages[0].content[1].text, /Write the explanation in Spanish\./);
   assert.deepEqual(await evaluate('currentRun.pages'), [2]);
   assert.equal(await evaluate(`JSON.parse(localStorage.getItem('slidescribe-settings')).model`), 'claude-haiku-5-5');
+});
+
+await step('a failed page can be retried after reload without regenerating successful pages', async () => {
+  await setValue('#pgFrom', '1');
+  await setValue('#pgTo', '2');
+  scenario[requests.length] = 'empty';
+  await evaluate('runBtn.click()');
+  await waitFor("!isRunning && currentRun.status === 'done' && pageResults.size === 2", 'partially successful run');
+  const successful = await evaluate("[...pageResults.values()].find(page => page.status === 'ok')");
+  assert.ok(successful);
+  await load();
+  await waitFor("pauseBtn.textContent === 'Retry failed pages' && !pauseBtn.disabled", 'retry control');
+  const before = requests.length;
+  await evaluate('pauseBtn.click()');
+  await waitFor("!isRunning && currentRun.status === 'done' && explainedCount() === 2", 'retry to finish');
+  assert.equal(requests.length, before + 1);
+  assert.deepEqual(await evaluate(`pageResults.get(${successful.pg})`), successful);
+  assert.equal(await evaluate('pauseBtn.disabled'), true);
 });
 
 await step('cancel stops the run without further requests', async () => {
