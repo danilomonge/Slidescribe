@@ -586,7 +586,10 @@ function orderedResults() {
   return (currentRun?.pages || []).filter(pg => pageResults.has(pg)).map(pg => pageResults.get(pg));
 }
 
+let exportGeneration = 0;
+
 function showResults(visible) {
+  exportGeneration++;
   removeGeneratedPreview();
   doneWrap.classList.toggle('hidden', !visible);
   if (!visible) return;
@@ -608,18 +611,22 @@ async function downloadExport(kind) {
   const button = kind === 'docx' ? dlBtn : pdfBtn;
   const results = orderedResults();
   if (!results.length) return;
-  const base = documentTitle(currentRun.fileName);
+  const generation = exportGeneration;
+  const { fileName } = currentRun;
+  const base = documentTitle(fileName);
   const label = button.querySelector('span:last-child');
   const original = label.textContent;
   button.disabled = true;
   label.textContent = 'Preparing…';
   try {
     if (kind === 'docx') {
-      activeBlob = activeBlob || await buildDocx(results, currentRun.fileName);
-      downloadBlob(activeBlob, `${base} explained.docx`);
+      const blob = activeBlob || await buildDocx(results, fileName);
+      if (exportGeneration === generation) activeBlob = blob;
+      downloadBlob(blob, `${base} explained.docx`);
     } else {
-      activePdfBlob = activePdfBlob || await buildPdf(results, currentRun.fileName);
-      downloadBlob(activePdfBlob, `${base} explained.pdf`);
+      const blob = activePdfBlob || await buildPdf(results, fileName);
+      if (exportGeneration === generation) activePdfBlob = blob;
+      downloadBlob(blob, `${base} explained.pdf`);
     }
   } catch (error) {
     console.error(error);
