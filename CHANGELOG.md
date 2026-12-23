@@ -7,6 +7,11 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- An answer that breaks off, times out or is not valid JSON after the API has replied is now
+  retried like any other temporary error, instead of stopping the whole run.
+- Loading another PDF while explained pages are saved now asks first, because it discards them.
+
 ---
 
 ## [2.0.0] - 2026-11-10
