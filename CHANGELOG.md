@@ -28,6 +28,12 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - An answer that breaks off, times out or is not valid JSON after the API has replied is now
   retried like any other temporary error, instead of stopping the whole run.
 - Loading another PDF while explained pages are saved now asks first, because it discards them.
+- A page that PDF.js cannot draw is marked as failed and the other pages go on, instead of
+  stopping the run again every time it is resumed. The documents show its note without an image.
+- Two quick clicks in the page viewer no longer leave the wrong page drawn: an older render is
+  cancelled or dropped.
+- The live cost uses the price of the model that answered, which can differ from the chosen one
+  after a server-side fallback, when that model is in the price list.
 
 ---
 

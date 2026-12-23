@@ -160,6 +160,23 @@ function costUsd(model, usage) {
   return (usage.input * price.input + usage.output * price.output) / 1e6;
 }
 
+// The price list entry for an answer: the model that answered if its price is
+// known (a server-side fallback can answer with another model), otherwise the
+// model that was asked.
+function pricedModel(requested, servedBy) {
+  return typeof servedBy === 'string' && Object.hasOwn(MODELS, servedBy) ? servedBy : requested;
+}
+
+function answerCostUsd(requested, answer) {
+  return costUsd(pricedModel(requested, answer?.servedBy), answer?.usage);
+}
+
+// Runs saved before the cost was kept per answer only have the token totals.
+function runCostUsd(run) {
+  if (!run) return 0;
+  return Number.isFinite(run.cost) ? run.cost : costUsd(run.model, run.usage);
+}
+
 function imageTokens(width, height) {
   return Math.min(Math.ceil((width * height) / 750), MAX_IMAGE_TOKENS);
 }

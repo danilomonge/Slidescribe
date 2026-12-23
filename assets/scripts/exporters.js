@@ -16,7 +16,8 @@ function resultNote(result) {
 }
 
 async function ensureImageSize(result) {
-  if (result.width && result.height) return result;
+  // A page that could not be drawn has no image, only its note.
+  if (!result.b64 || (result.width && result.height)) return result;
   const img = await loadImage(`data:image/jpeg;base64,${result.b64}`);
   return { ...result, width: img.naturalWidth, height: img.naturalHeight };
 }
@@ -123,12 +124,14 @@ async function buildDocx(rawResults, fileName) {
 
   results.forEach((result, index) => {
     children.push(new Paragraph({ heading: HeadingLevel.HEADING_1, pageBreakBefore: index > 0, children: [new TextRun({ text: `Page ${result.pg}` })] }));
-    const box = fitBox(result.width, result.height, 620, 440);
-    children.push(new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { before: 120, after: 240 },
-      children: [new ImageRun({ data: base64ToBytes(result.b64), transformation: box, type: 'jpg' })]
-    }));
+    if (result.b64) {
+      const box = fitBox(result.width, result.height, 620, 440);
+      children.push(new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { before: 120, after: 240 },
+        children: [new ImageRun({ data: base64ToBytes(result.b64), transformation: box, type: 'jpg' })]
+      }));
+    }
     const note = resultNote(result);
     if (note) children.push(new Paragraph({ spacing: { after: 160 }, children: [new TextRun({ text: note, italics: true, color: '6b7280' })] }));
     if (result.expl) children.push(...explanationBlocks(result.expl));
@@ -390,13 +393,15 @@ async function buildPdf(rawResults, fileName) {
     y += 10;
     paragraph([{ text: `Page ${result.pg}`, bold: true, italic: false, code: false }], { size: 17, lineHeight: 22, color: accent, after: 10 });
 
-    const box = fitBox(result.width, result.height, contentWidth, pageHeight * 0.42);
-    ensure(box.height + 16);
-    pdf.addImage(`data:image/jpeg;base64,${result.b64}`, 'JPEG', margin + (contentWidth - box.width) / 2, y, box.width, box.height, undefined, 'FAST');
-    pdf.setDrawColor(229, 231, 235);
-    pdf.setLineWidth(0.5);
-    pdf.rect(margin + (contentWidth - box.width) / 2, y, box.width, box.height);
-    y += box.height + 18;
+    if (result.b64) {
+      const box = fitBox(result.width, result.height, contentWidth, pageHeight * 0.42);
+      ensure(box.height + 16);
+      pdf.addImage(`data:image/jpeg;base64,${result.b64}`, 'JPEG', margin + (contentWidth - box.width) / 2, y, box.width, box.height, undefined, 'FAST');
+      pdf.setDrawColor(229, 231, 235);
+      pdf.setLineWidth(0.5);
+      pdf.rect(margin + (contentWidth - box.width) / 2, y, box.width, box.height);
+      y += box.height + 18;
+    }
 
     const note = resultNote(result);
     if (note) paragraph([{ text: note, bold: false, italic: true, code: false }], { color: muted, after: 10 });
@@ -426,10 +431,12 @@ function renderGeneratedPreview(results) {
     index.append(el('a', { className: `is-${result.status}`, href: `#explained-${result.pg}`, 'aria-label': `Page ${result.pg}`, text: String(result.pg) }));
     const text = el('div', { className: 'doc-preview-body' });
     page.append(el('h4', { text: `Page ${result.pg}` }));
-    const img = el('img', { className: 'doc-preview-shot', src: `data:image/jpeg;base64,${result.b64}`, alt: `Page ${result.pg}`, tabIndex: 0 });
-    img.addEventListener('click', () => openImageModal(img.src, `Page ${result.pg}`));
-    img.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openImageModal(img.src, `Page ${result.pg}`); } });
-    page.append(img);
+    if (result.b64) {
+      const img = el('img', { className: 'doc-preview-shot', src: `data:image/jpeg;base64,${result.b64}`, alt: `Page ${result.pg}`, tabIndex: 0 });
+      img.addEventListener('click', () => openImageModal(img.src, `Page ${result.pg}`));
+      img.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openImageModal(img.src, `Page ${result.pg}`); } });
+      page.append(img);
+    }
     const note = resultNote(result);
     if (note) text.append(el('p', { className: 'doc-preview-note', text: note }));
     if (result.expl) text.append(renderMarkdown(result.expl));

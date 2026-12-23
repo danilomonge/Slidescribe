@@ -191,41 +191,72 @@ async function drawThumbnail(thumb, pg, token) {
 
 // ── Page viewer ──────────────────────────────────────────────────
 let modalReturnFocus = null;
+// Each open of the viewer gets a number; a page that finishes loading after a
+// newer open is dropped, so two quick clicks never leave the wrong page drawn.
+let modalRenderToken = 0;
+let modalRenderTask = null;
 
 function showModal(title) {
-  modalReturnFocus = document.activeElement;
+  if (pageModal.classList.contains('hidden')) modalReturnFocus = document.activeElement;
   pageModalTitle.textContent = title;
   pageModal.classList.remove('hidden');
   pageModal.setAttribute('aria-hidden', 'false');
   pageModalClose.focus();
 }
 
+function startModalRender() {
+  modalRenderTask?.cancel();
+  modalRenderTask = null;
+  pageModalCanvas.getContext('2d').clearRect(0, 0, pageModalCanvas.width, pageModalCanvas.height);
+  return ++modalRenderToken;
+}
+
 async function openPageModal(pg) {
   if (!pdf) return;
+  const token = startModalRender();
   showModal(`Page ${pg}`);
-  const page = await pdf.getPage(pg);
-  const base = page.getViewport({ scale: 1 });
-  const ratio = window.devicePixelRatio || 1;
-  const width = Math.min(window.innerWidth - 64, 900);
-  const viewport = page.getViewport({ scale: (width / base.width) * ratio });
-  pageModalCanvas.width = Math.round(viewport.width);
-  pageModalCanvas.height = Math.round(viewport.height);
-  const ctx = pageModalCanvas.getContext('2d');
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, pageModalCanvas.width, pageModalCanvas.height);
-  await page.render({ canvasContext: ctx, viewport }).promise;
+  let task = null;
+  try {
+    const page = await pdf.getPage(pg);
+    if (token !== modalRenderToken) return;
+    const base = page.getViewport({ scale: 1 });
+    const ratio = window.devicePixelRatio || 1;
+    const width = Math.min(window.innerWidth - 64, 900);
+    const viewport = page.getViewport({ scale: (width / base.width) * ratio });
+    pageModalCanvas.width = Math.round(viewport.width);
+    pageModalCanvas.height = Math.round(viewport.height);
+    const ctx = pageModalCanvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, pageModalCanvas.width, pageModalCanvas.height);
+    task = page.render({ canvasContext: ctx, viewport });
+    modalRenderTask = task;
+    await task.promise;
+  } catch (error) {
+    if (token === modalRenderToken && error?.name !== 'RenderingCancelledException') console.warn(`Could not show page ${pg}`, error);
+  } finally {
+    if (modalRenderTask === task) modalRenderTask = null;
+  }
 }
 
 async function openImageModal(src, title) {
+  const token = startModalRender();
   showModal(title);
-  const img = await loadImage(src);
-  pageModalCanvas.width = img.naturalWidth;
-  pageModalCanvas.height = img.naturalHeight;
-  pageModalCanvas.getContext('2d').drawImage(img, 0, 0);
+  try {
+    const img = await loadImage(src);
+    if (token !== modalRenderToken) return;
+    pageModalCanvas.width = img.naturalWidth;
+    pageModalCanvas.height = img.naturalHeight;
+    pageModalCanvas.getContext('2d').drawImage(img, 0, 0);
+  } catch (error) {
+    if (token === modalRenderToken) console.warn(`Could not show ${title}`, error);
+  }
 }
 
 function closePageModal() {
   if (pageModal.classList.contains('hidden')) return;
+  modalRenderTask?.cancel();
+  modalRenderTask = null;
+  modalRenderToken++;
   pageModal.classList.add('hidden');
   pageModal.setAttribute('aria-hidden', 'true');
   modalReturnFocus?.focus?.();
@@ -456,7 +487,17 @@ async function processRun() {
 
 async function explainOnePage(pg, key) {
   logPage(pg, 'Rendering the page', 'active');
-  const image = await renderPageImage(pg, currentRun.scale);
+  // A page PDF.js cannot draw would fail the same way on every resume, so it
+  // is marked as failed and the other pages go on.
+  let image;
+  try {
+    image = await renderPageImage(pg, currentRun.scale);
+  } catch (error) {
+    console.warn(`Could not render page ${pg}`, error);
+    const note = 'The page could not be drawn from the PDF.';
+    logPage(pg, note, 'error');
+    return { pg, b64: '', width: 0, height: 0, expl: '', status: 'failed', note };
+  }
   const prompt = `${currentRun.prompt}\n\n${languageInstruction(currentRun.language)}`;
 
   for (let attempt = 1; ; attempt++) {
@@ -464,7 +505,7 @@ async function explainOnePage(pg, key) {
     logPage(pg, attempt === 1 ? 'Explaining' : `Explaining, attempt ${attempt} of ${MAX_ATTEMPTS}`, 'active');
     try {
       const answer = await explainPage({ apiKey: key, model: currentRun.model, prompt, image, signal: runAbort.signal });
-      addUsage(answer.usage);
+      addUsage(answer);
       if (answer.stopReason === 'refusal') {
         logPage(pg, 'Claude declined to explain this page', 'warn');
         return { pg, ...image, expl: '', status: 'declined', note: answer.refusalCategory || '' };
@@ -501,9 +542,12 @@ function summaryLine(text) {
   return first.length > 110 ? `${first.slice(0, 107)}…` : first;
 }
 
-function addUsage(usage) {
-  currentRun.usage.input += usage.input;
-  currentRun.usage.output += usage.output;
+function addUsage(answer) {
+  // The cost is added per answer at the price of the model that answered,
+  // which can differ from the chosen one after a server-side fallback.
+  currentRun.cost = runCostUsd(currentRun) + answerCostUsd(currentRun.model, answer);
+  currentRun.usage.input += answer.usage.input;
+  currentRun.usage.output += answer.usage.output;
   updateProgress();
 }
 
@@ -528,7 +572,7 @@ function updateProgress() {
   pctEl.textContent = `${pct}%`;
   progBar.setAttribute('aria-valuenow', String(pct));
   progBar.setAttribute('aria-valuetext', `${done} of ${total} pages`);
-  const cost = costUsd(currentRun.model, currentRun.usage);
+  const cost = runCostUsd(currentRun);
   const costLabel = currentRun.status === 'done' ? 'Total cost' : 'Cost so far';
   costEl.textContent = cost > 0 ? `${costLabel}: about ${formatUsd(cost)}` : '';
   if (isRunning && !pauseRequested && !cancelRequested) setStatus(`Explaining pages: ${done} of ${total} done`);
