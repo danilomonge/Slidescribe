@@ -4,6 +4,14 @@ async function loadFile(file) {
   const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
   if (!isPdf) { showError('Please choose a PDF file.'); return; }
   if (isRunning) { showError('Pause or cancel the current run before loading another PDF.'); return; }
+  // Loading another PDF discards the saved run, and those pages were paid for.
+  if (currentRun && pageResults.size) {
+    const count = `${pageResults.size} ${pageResults.size === 1 ? 'page' : 'pages'}`;
+    if (!window.confirm(`Load ${file.name || 'this PDF'}? The ${count} explained from ${currentRun.fileName} will be discarded. Download them first if you want to keep them.`)) {
+      fileInput.value = '';
+      return;
+    }
+  }
   hideError();
   await loadPdfSource(await file.arrayBuffer(), { name: file.name, size: file.size }, { fresh: true });
 }

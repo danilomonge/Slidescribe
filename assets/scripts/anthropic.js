@@ -59,7 +59,18 @@ async function explainPage({ apiKey, model, prompt, image, signal }) {
     throw classifyApiError(response.status, payload, response.headers);
   }
 
-  const data = await response.json();
+  // The body arrives after the headers, so the connection can still drop, time
+  // out or deliver something that is not JSON. That is a temporary failure of
+  // this request, to be retried, not a reason to stop the whole run.
+  let data;
+  try {
+    data = await response.json();
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    if (timeout.aborted) throw new ClaudeError('network', 'The request to Anthropic timed out.');
+    if (error?.name === 'SyntaxError') throw new ClaudeError('server', 'Anthropic sent an answer that could not be read.');
+    throw new ClaudeError('network', 'The connection to Anthropic dropped while the answer was arriving.');
+  }
   return {
     text: extractText(data),
     stopReason: data.stop_reason || null,

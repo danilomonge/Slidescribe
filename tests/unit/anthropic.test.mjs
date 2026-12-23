@@ -74,3 +74,32 @@ test('only Sonnet and Opus use server side fallback', () => {
   assert.equal(run('DEFAULT_MODEL'), 'claude-sonnet-5-5');
   assert.equal(run('API_VERSION'), '2026-10-21');
 });
+
+test('an answer body that breaks off or is not JSON is retried, not fatal', async () => {
+  let body;
+  const fetch = async () => ({ ok: true, status: 200, headers: headers(), json: body });
+  const call = loadScripts(['assets/scripts/config.js', 'assets/scripts/anthropic.js'], { fetch, AbortSignal, AbortController });
+  const explain = () => call('explainPage')({ apiKey: 'sk-ant-x', model: 'claude-haiku-5-5', prompt: 'p', image: { b64: '' } })
+    .then(() => null, error => ({ name: error.name, kind: error.kind, retryable: error.retryable }));
+
+  body = async () => { throw new SyntaxError('Unexpected end of JSON input'); };
+  assert.deepEqual(await explain(), { name: 'ClaudeError', kind: 'server', retryable: true });
+  body = async () => { throw new TypeError('network error'); };
+  assert.deepEqual(await explain(), { name: 'ClaudeError', kind: 'network', retryable: true });
+
+  body = async () => ({ content: [{ type: 'text', text: 'Hi' }], stop_reason: 'end_turn', usage: { input_tokens: 3, output_tokens: 1 } });
+  const ok = await call('explainPage')({ apiKey: 'sk-ant-x', model: 'claude-haiku-5-5', prompt: 'p', image: { b64: '' } });
+  assert.deepEqual([ok.text, ok.usage.input, ok.usage.output], ['Hi', 3, 1]);
+});
+
+test('cancelling while the answer arrives still aborts instead of retrying', async () => {
+  const controller = new AbortController();
+  const fetch = async () => ({ ok: true, status: 200, headers: headers(), json: async () => {
+    controller.abort();
+    throw new DOMException('The operation was aborted.', 'AbortError');
+  } });
+  const call = loadScripts(['assets/scripts/config.js', 'assets/scripts/anthropic.js'], { fetch, AbortSignal, AbortController });
+  const error = await call('explainPage')({ apiKey: 'sk-ant-x', model: 'claude-haiku-5-5', prompt: 'p', image: { b64: '' }, signal: controller.signal })
+    .catch(e => e);
+  assert.equal(error.name, 'AbortError');
+});
