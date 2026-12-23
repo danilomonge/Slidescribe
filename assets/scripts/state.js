@@ -15,6 +15,7 @@ const dropZone = $('dropZone'), fileInput = $('fileInput'),
       progCard = $('progCard'), statusEl = $('statusEl'), pctEl = $('pctEl'),
       progBar = $('progBar'), barFill = $('barFill'), costEl = $('costEl'), logFeed = $('logFeed'),
       errBanner = $('errBanner'), errMsg = $('errMsg'),
+      setup = $('setup'), moreOptions = $('moreOptions'), docViewer = $('docViewer'),
       doneWrap = $('doneWrap'), doneMsg = $('doneMsg'), dlBtn = $('dlBtn'), pdfBtn = $('pdfBtn'),
       pageModal = $('pageModal'), pageModalTitle = $('pageModalTitle'),
       pageModalCanvas = $('pageModalCanvas'), pageModalClose = $('pageModalClose');
@@ -39,10 +40,6 @@ let pauseAbort = null;                 // aborts retry waits only (pause)
 let runFinished = Promise.resolve();   // settles when the current run has fully stopped
 
 const fieldHistory = new WeakMap();
-let planeStates = [];
-let planeAnimationFrame = 0;
-let planeLastTick = 0;
-let planeResizeBound = false;
 
 // ── Storage (IndexedDB) ──────────────────────────────────────────
 // Keys: 'run' (run metadata), 'pdf' (the PDF bytes, written once per run)

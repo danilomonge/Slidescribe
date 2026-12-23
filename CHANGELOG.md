@@ -7,6 +7,23 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- New visual identity: lecture notes in ballpoint on graph paper, with one textbook serif, one
+  handwriting, red only for what needs attention and a single highlighter.
+- Upload, key, language, model and Generate fit in the first screen. The layout follows the run
+  (empty, loaded, running, paused, stopped, done) and hides what does not apply.
+- Fonts are served from the repository. The Content Security Policy no longer allows Google Fonts.
+- The finished document reads at full width on the page, each slide next to its explanation.
+- One paper plane crosses the result when a run ends, instead of thirteen in the background.
+- Headings in the Word and PDF files use the same pen blue as the page.
+
+### Added
+- Pen marks on the thumbnails for each page: in progress, waiting, explained, cut short, declined
+  and failed.
+- A worked example: scrolling annotates one slide and turns the notes into the finished page.
+- A PDF can be dropped anywhere on the page.
+- When a run stops, unfinished pages say they are waiting to resume.
+
 ### Fixed
 - An answer that breaks off, times out or is not valid JSON after the API has replied is now
   retried like any other temporary error, instead of stopping the whole run.

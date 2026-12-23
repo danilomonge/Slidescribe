@@ -1,7 +1,7 @@
 // ── Exports and preview ──────────────────────────────────────────
 // Results: { pg, b64, width, height, expl, status: 'ok' | 'truncated' | 'declined' | 'failed', note }
 
-const ACCENT = '4f6fff';
+const ACCENT = '1f3fa6';
 const HEADING_COLORS = ['1e3a8a', '1e40af', '334155'];
 
 function documentTitle(fileName) {
@@ -239,7 +239,7 @@ async function buildPdf(rawResults, fileName) {
   const bottom = pageHeight - margin - 14;
   const ink = [31, 41, 55];
   const muted = [107, 114, 128];
-  const accent = [79, 111, 255];
+  const accent = [31, 63, 166];
   const headingColors = [[30, 58, 138], [30, 64, 175], [51, 65, 85]];
   let y = margin;
 
@@ -418,22 +418,26 @@ function renderGeneratedPreview(results) {
   removeGeneratedPreview();
   const card = el('section', { className: 'preview-doc', id: 'generatedPreview', 'aria-label': 'Preview of the explained document' });
   const head = el('div', { className: 'preview-doc-head' });
-  head.append(el('h3', { text: 'Preview' }), el('div', { className: 'preview-doc-meta', text: `${results.length} ${results.length === 1 ? 'page' : 'pages'}` }));
+  head.append(el('h2', { text: documentTitle(currentRun?.fileName) }), el('p', { className: 'preview-doc-meta', text: `${results.length} ${results.length === 1 ? 'page' : 'pages'}, the same text as in the Word and PDF files` }));
+  const index = el('nav', { className: 'doc-index', 'aria-label': 'Pages in the document' });
   const pages = el('div', { className: 'doc-preview-pages' });
   for (const result of results) {
-    const page = el('article', { className: 'doc-preview-page' });
+    const page = el('article', { className: `doc-preview-page is-${result.status}`, id: `explained-${result.pg}` });
+    index.append(el('a', { className: `is-${result.status}`, href: `#explained-${result.pg}`, 'aria-label': `Page ${result.pg}`, text: String(result.pg) }));
+    const text = el('div', { className: 'doc-preview-body' });
     page.append(el('h4', { text: `Page ${result.pg}` }));
     const img = el('img', { className: 'doc-preview-shot', src: `data:image/jpeg;base64,${result.b64}`, alt: `Page ${result.pg}`, tabIndex: 0 });
     img.addEventListener('click', () => openImageModal(img.src, `Page ${result.pg}`));
     img.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openImageModal(img.src, `Page ${result.pg}`); } });
     page.append(img);
     const note = resultNote(result);
-    if (note) page.append(el('p', { className: 'doc-preview-note', text: note }));
-    if (result.expl) page.append(renderMarkdown(result.expl));
+    if (note) text.append(el('p', { className: 'doc-preview-note', text: note }));
+    if (result.expl) text.append(renderMarkdown(result.expl));
+    page.append(text);
     pages.append(page);
   }
-  card.append(head, pages);
-  doneWrap.append(card);
+  card.append(head, index, pages);
+  docViewer.append(card);
 }
 
 function removeGeneratedPreview() {

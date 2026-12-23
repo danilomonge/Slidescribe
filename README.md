@@ -39,7 +39,9 @@ language, ready to study from.
 | Retry failed pages | After a run finishes, retry pages that failed while keeping the explanations already generated. |
 | Word export | Real headings (one per page, so the Word navigation pane lists every page), lists and tables. Page images keep their proportions. |
 | PDF export | An embedded Unicode font, so Greek letters, arrows and math symbols print correctly. |
-| Accessibility | Keyboard navigation, screen reader labels and a still background for reduced motion. |
+| Marked pages | Each thumbnail shows how its page went: explained, waiting, cut short, declined or failed. |
+| Read on screen | The finished document appears on the page too, with every slide next to its explanation. |
+| Accessibility | Keyboard navigation, screen reader labels and a still version of every animation for reduced motion. |
 
 ## Models and cost
 
@@ -111,11 +113,12 @@ and `pdftotext`. Both suites run in CI on every push and pull request.
 │   │   ├── helpers.js          DOM helpers, log, timing, settings
 │   │   ├── icons.js            line icons
 │   │   ├── undo.js             undo and redo for fields and pages
-│   │   ├── paper-planes.js     background animation
+│   │   ├── page-marks.js       pen marks on the thumbnails, layout stage
+│   │   ├── story.js            the worked example driven by the scroll
 │   │   ├── pdf-coverage.js     characters the PDF font can draw
 │   │   └── bootstrap.js        start-up and event wiring
-│   ├── styles/main.css
-│   └── fonts                   DejaVu Serif for PDF export
+│   ├── styles                  main.css, story.css (the worked example)
+│   └── fonts                   DejaVu Serif for PDF export, ui/ for the page
 ├── tests
 │   ├── unit                    node:test suites
 │   ├── e2e/run.mjs             headless Chrome end-to-end test
@@ -126,4 +129,5 @@ and `pdftotext`. Both suites run in CI on every push and pull request.
 ## License
 
 [MIT](LICENSE). The bundled DejaVu fonts are under their own free license, see
-[assets/fonts/LICENSE-DejaVu.txt](assets/fonts/LICENSE-DejaVu.txt).
+[assets/fonts/LICENSE-DejaVu.txt](assets/fonts/LICENSE-DejaVu.txt). The page uses STIX Two Text
+and Nothing You Could Do, both under the SIL Open Font License, included in `assets/fonts/ui`.
