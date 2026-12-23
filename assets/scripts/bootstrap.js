@@ -12,12 +12,17 @@ if (['1.5', '2', '2.5'].includes(settings.scale)) scaleSel.value = settings.scal
 apiKey.value = readSessionKey();
 
 // ── Upload ───────────────────────────────────────────────────────
-dropZone.addEventListener('dragover', event => {
+// A file can be dropped anywhere: missing the box would otherwise make the
+// browser leave the page and open the PDF.
+const carriesFile = event => [...(event.dataTransfer?.types || [])].includes('Files');
+window.addEventListener('dragover', event => {
+  if (!carriesFile(event)) return;
   event.preventDefault();
   if (!isRunning) dropZone.classList.add('over');
 });
-dropZone.addEventListener('dragleave', () => dropZone.classList.remove('over'));
-dropZone.addEventListener('drop', event => {
+window.addEventListener('dragleave', event => { if (!event.relatedTarget) dropZone.classList.remove('over'); });
+window.addEventListener('drop', event => {
+  if (!carriesFile(event)) return;
   event.preventDefault();
   dropZone.classList.remove('over');
   if (!isRunning) loadFile(event.dataTransfer.files[0]);
@@ -81,6 +86,10 @@ window.addEventListener('beforeunload', event => {
   event.returnValue = '';
 });
 
+// On a phone or a short window the extra options start folded, so Generate
+// stays in the first screen.
+if (window.matchMedia('(max-width: 899px), (max-height: 859px)').matches) moreOptions.open = false;
+
 setupUndoRedo();
-initPaperPlanes();
+initStory();
 restoreSavedRun();

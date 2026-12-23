@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src blob: https://cdnjs.cloudflare.com; connect-src 'self' https://api.anthropic.com https://cdnjs.cloudflare.com; img-src 'self' data: blob:; style-src 'self' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; worker-src blob: https://cdnjs.cloudflare.com; connect-src 'self' https://api.anthropic.com https://cdnjs.cloudflare.com; img-src 'self' data: blob:; style-src 'self'; font-src 'self' data:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>SlideScribe, every slide explained</title>
 <meta name="description" content="Upload a lecture PDF and get a Word or PDF document in which Claude explains every page in plain language. Runs in your browser with your own Anthropic API key.">
-<meta name="theme-color" content="#080810">
+<meta name="theme-color" content="#f6fafe">
 <meta property="og:type" content="website">
 <meta property="og:title" content="SlideScribe, every slide explained">
 <meta property="og:description" content="Upload a lecture PDF and get every page explained in plain language by Claude, as a Word or PDF document.">
@@ -15,58 +15,49 @@
 <meta property="og:image" content="https://danilomonge.github.io/Slidescribe/docs/social-preview.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant:ital,wght@0,300;0,400;0,500;1,300;1,400&amp;family=DM+Mono:wght@300;400;500&amp;family=Jost:wght@300;400;500;600&amp;display=swap">
+<link rel="preload" href="assets/fonts/ui/stix-two-text-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/styles/main.css">
+<link rel="stylesheet" href="assets/styles/story.css">
 </head>
-<body>
+<body data-stage="empty">
 
-<div class="bg-canvas" aria-hidden="true">
-  <div class="orb orb-1"></div>
-  <div class="orb orb-2"></div>
-  <div class="orb orb-3"></div>
-  <div class="paper-plane plane-1"><span data-icon="plane"></span></div>
-  <div class="paper-plane plane-2"><span data-icon="plane"></span></div>
-  <div class="paper-plane plane-3"><span data-icon="plane"></span></div>
-  <div class="paper-plane plane-4"><span data-icon="plane"></span></div>
-  <div class="paper-plane plane-5"><span data-icon="plane"></span></div>
-  <div class="paper-plane plane-6"><span data-icon="plane"></span></div>
-  <div class="paper-plane plane-7"><span data-icon="plane"></span></div>
-  <div class="paper-plane plane-8"><span data-icon="plane"></span></div>
-  <div class="paper-plane plane-9"><span data-icon="plane"></span></div>
-  <div class="paper-plane plane-10"><span data-icon="plane"></span></div>
-  <div class="paper-plane plane-11"><span data-icon="plane"></span></div>
-  <div class="paper-plane plane-12"><span data-icon="plane"></span></div>
-  <div class="paper-plane plane-13"><span data-icon="plane"></span></div>
-</div>
-<div class="bg-grid" aria-hidden="true"></div>
+<!-- Pen marks shared by the thumbnails, the viewer and the key below. -->
+<svg class="sprite" aria-hidden="true" focusable="false" width="0" height="0">
+  <symbol id="mark-active" viewBox="0 0 100 60"><path d="M10 18c4-9 8-9 9 0s5 8 8 0 7-8 8 1 6 8 9-1 6-7 8 0 6 8 9 0 6-7 8 1 5 6 9-1"/><path d="M10 42c4-8 7-9 9-1s6 9 9 1 5-8 8 0 6 8 9 0 6-9 8 0"/></symbol>
+  <symbol id="mark-done" viewBox="0 0 100 60"><path d="M27 33c6 4 10 9 14 17C49 32 60 17 78 7"/></symbol>
+  <symbol id="mark-waiting" viewBox="0 0 100 60"><path d="M69 20C60 8 40 8 32 21c-8 14 2 30 18 30 11 0 19-7 21-17"/><path d="M71 8l-1 13-13-1"/></symbol>
+  <symbol id="mark-truncated" viewBox="0 0 100 60"><path d="M4 40l9-1M20 41l9-2M36 39l9 1M52 40l9-1M68 41l6-1"/><path d="M96 26 76 41M96 54 76 39"/><path d="M99 22a4 4 0 1 1-8 1 4 4 0 0 1 8-1zM99 57a4 4 0 1 1-8 1 4 4 0 0 1 8-1z"/></symbol>
+  <symbol id="mark-declined" viewBox="0 0 100 60"><path d="M8 53C34 37 62 22 93 7"/><path d="M11 57c27-15 55-31 84-47"/></symbol>
+  <symbol id="mark-failed" viewBox="0 0 100 60"><path d="M66 12C52 2 27 8 24 28c-2 19 17 29 34 24 17-6 24-26 11-38-5-5-14-8-22-7"/><path d="M48 18c1 7 1 11 0 18M48 44v1"/></symbol>
+</svg>
 
-<div class="wrap">
+<header class="topbar">
+  <div class="logo"><span class="logo-icon" data-icon="plane"></span>SlideScribe</div>
+  <p class="topbar-note">AI study tool<span>, PDF to Word and PDF</span></p>
+</header>
 
-  <header class="topbar">
-    <div class="logo">
-      <span class="logo-icon" data-icon="plane"></span>
-      SlideScribe
-    </div>
-    <div class="topbar-badge">AI study tool</div>
-  </header>
+<main>
+  <div class="tool" id="tool">
 
-  <main>
-    <section class="hero">
-      <div class="hero-eyebrow">PDF to Word and PDF</div>
-      <h1>Every slide,<br><span class="hl">explained.</span></h1>
-      <p>Upload a lecture PDF and get a document in which Claude explains every page in plain language, ready to study from.</p>
-    </section>
+    <section class="desk" aria-labelledby="step1">
+      <div class="hero">
+        <h1>Every slide, <span class="hl">explained.<svg viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden="true"><path d="M3 9C60 5 190 4 296 8M292 9C210 12 120 14 38 19"/></svg></span></h1>
+        <p>Upload a lecture PDF and get a document in which Claude explains every page in plain language, ready to study from.</p>
+      </div>
 
-    <section class="card" aria-labelledby="step1">
-      <h2 class="step-label" id="step1"><span class="step-num"><span>1</span></span> Upload your PDF</h2>
-
+      <h2 class="sr-only" id="step1">Upload your PDF</h2>
       <div class="drop-zone" id="dropZone">
-        <input type="file" id="fileInput" accept="application/pdf,.pdf" aria-describedby="dropHint">
-        <span class="drop-icon" data-icon="upload"></span>
-        <h3>Drop your PDF here or click to choose one</h3>
-        <p id="dropHint">Lecture slides, readings, handouts. Any PDF works.</p>
+        <input type="file" id="fileInput" accept="application/pdf,.pdf" aria-label="Choose a PDF" aria-describedby="dropHint">
+        <span class="drop-wash" aria-hidden="true"></span>
+        <svg class="drop-frame" viewBox="0 0 640 360" preserveAspectRatio="none" aria-hidden="true">
+          <path class="trace" d="M9 14C150 8 420 11 634 8 630 120 635 240 631 353 430 349 220 356 7 351 11 240 5 130 10 4"/>
+          <path class="retrace" d="M3 11C210 15 440 6 637 12M633 4C636 130 629 250 634 357M637 350C420 355 210 348 3 354"/>
+        </svg>
+        <div class="drop-body">
+          <svg class="drop-arrow" viewBox="0 0 90 90" aria-hidden="true"><path d="M44 6C48 24 41 40 45 62"/><path d="M27 46C33 52 39 57 45 63 50 56 56 50 64 45"/><path d="M8 62C7 70 8 78 10 84 32 81 58 82 81 84 82 76 81 69 82 61"/></svg>
+          <h3><span class="when-idle">Drop your PDF here or click to choose one</span><span class="when-over">Let go to load it</span><span class="when-loaded">Load another PDF</span></h3>
+          <p id="dropHint">Lecture slides, readings, handouts. Any PDF works.</p>
+        </div>
       </div>
 
       <div id="fileBadge" class="file-badge hidden">
@@ -84,105 +75,220 @@
       </div>
     </section>
 
-    <section class="card" aria-labelledby="step2">
-      <h2 class="step-label" id="step2"><span class="step-num"><span>2</span></span> Configure</h2>
-
-      <div class="field">
-        <label for="apiKey">Anthropic API key</label>
-        <div class="key-field">
-          <input type="password" id="apiKey" placeholder="sk-ant-..." autocomplete="off" spellcheck="false" aria-describedby="keyHint">
-          <button class="key-eye" id="keyEye" type="button" aria-label="Show API key" aria-pressed="false"><span data-icon="eye"></span></button>
-        </div>
-        <p class="hint" id="keyHint">Kept only in this browser tab and sent only to <span class="hint-strong">api.anthropic.com</span>. Create a key at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer">console.anthropic.com</a>.</p>
+    <div class="form-sheet">
+      <div class="banner-err hidden" id="errBanner" role="alert">
+        <svg class="err-mark" viewBox="0 0 100 60" aria-hidden="true"><use href="#mark-failed"/></svg>
+        <span id="errMsg"></span>
       </div>
 
-      <div class="grid-2">
-        <div class="field">
-          <label for="language">Explanation language</label>
-          <select id="language"></select>
+      <section class="prog-card hidden" id="progCard" aria-label="Progress">
+        <div class="prog-top">
+          <div class="prog-status" id="statusEl" role="status" aria-live="polite"></div>
+          <div class="prog-pct" id="pctEl" aria-hidden="true">0%</div>
         </div>
-        <div class="field">
-          <label for="model">Model</label>
-          <select id="model"></select>
-        </div>
+        <div class="prog-bar-bg" id="progBar" role="progressbar" aria-label="Pages explained" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="prog-bar-fill" id="barFill"></div></div>
+        <p class="prog-cost" id="costEl"></p>
+        <div class="log-feed" id="logFeed" aria-label="Pages" role="group" tabindex="0"></div>
+      </section>
+
+      <div class="run-controls">
+        <button class="btn" id="pauseBtn" type="button" disabled><span data-icon="pause"></span><span>Pause</span></button>
+        <button class="btn" id="cancelBtn" type="button" disabled><span data-icon="stop"></span><span>Cancel</span></button>
+        <button class="btn" id="resetBtn" type="button" disabled><span data-icon="restart"></span><span>Start over</span></button>
       </div>
 
-      <div class="field">
-        <div class="label-row">
-          <label for="promptTxt">Instructions for each page</label>
-          <button type="button" class="field-link" id="promptReset">Reset to default</button>
+      <section id="doneWrap" class="done hidden" aria-label="Result">
+        <svg class="done-flight" viewBox="0 0 420 90" aria-hidden="true"><path class="flight-line" d="M4 78C70 84 120 70 150 44 176 20 138 6 134 32 130 62 220 66 366 26"/><g class="paper-plane"><path class="plane-sheet" d="M-22-13 24 0-22 13-12 1z"/><path d="M-22-13 24 0-22 13-12 1zM24 0-12 1M-12 1-15 9"/></g></svg>
+        <p class="done-msg" id="doneMsg" tabindex="-1"></p>
+        <div class="dl-row">
+          <button class="btn btn-ink" id="dlBtn" type="button"><span data-icon="download"></span><span>Download Word (.docx)</span></button>
+          <button class="btn btn-ink" id="pdfBtn" type="button"><span data-icon="download"></span><span>Download PDF</span></button>
         </div>
-        <textarea id="promptTxt" rows="5" aria-describedby="promptHint"></textarea>
-        <p class="hint" id="promptHint">Applied to every page. Change the tone, the depth or what to focus on; your instructions are remembered on this device.</p>
-      </div>
+        <a class="done-read" href="#docViewer">Read it on this page</a>
+      </section>
 
-      <div class="grid-3">
-        <div class="field">
-          <label for="scale">Image quality</label>
-          <select id="scale">
-            <option value="1.5">Standard</option>
-            <option value="2" selected>High</option>
-            <option value="2.5">Very high</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="pgFrom">From page</label>
-          <input type="number" id="pgFrom" min="1" inputmode="numeric" placeholder="First">
-        </div>
-        <div class="field">
-          <div class="label-row">
-            <label for="pgTo">To page</label>
-            <button type="button" class="field-link" id="pgToReset">All</button>
+      <details class="setup" id="setup" open>
+        <summary>Settings for another run</summary>
+
+        <section aria-labelledby="step2">
+          <h2 id="step2">Configure</h2>
+          <div class="field">
+            <label for="apiKey">Anthropic API key</label>
+            <div class="key-field">
+              <input type="password" id="apiKey" placeholder="sk-ant-..." autocomplete="off" spellcheck="false" aria-describedby="keyHint">
+              <button class="key-eye" id="keyEye" type="button" aria-label="Show API key" aria-pressed="false"><span data-icon="eye"></span></button>
+            </div>
+            <p class="hint" id="keyHint">Kept only in this browser tab and sent only to <strong>api.anthropic.com</strong>. Create a key at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer">console.anthropic.com</a>.</p>
           </div>
-          <input type="number" id="pgTo" min="1" inputmode="numeric" placeholder="Last">
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="language">Explanation language</label>
+              <select id="language"></select>
+            </div>
+            <div class="field">
+              <label for="model">Model</label>
+              <select id="model"></select>
+            </div>
+          </div>
+
+          <details class="more" id="moreOptions" open>
+            <summary>Instructions, image quality and page range</summary>
+            <div class="field">
+              <div class="label-row">
+                <label for="promptTxt">Instructions for each page</label>
+                <button type="button" class="field-link" id="promptReset">Reset to default</button>
+              </div>
+              <textarea id="promptTxt" rows="4" aria-describedby="promptHint"></textarea>
+              <p class="hint" id="promptHint">Applied to every page. Change the tone, the depth or what to focus on; your instructions are remembered on this device.</p>
+            </div>
+            <div class="grid-3">
+              <div class="field">
+                <label for="scale">Image quality</label>
+                <select id="scale">
+                  <option value="1.5">Standard</option>
+                  <option value="2" selected>High</option>
+                  <option value="2.5">Very high</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="pgFrom">From page</label>
+                <input type="number" id="pgFrom" min="1" inputmode="numeric" placeholder="First">
+              </div>
+              <div class="field">
+                <div class="label-row">
+                  <label for="pgTo">To page</label>
+                  <button type="button" class="field-link" id="pgToReset" aria-label="All pages">All</button>
+                </div>
+                <input type="number" id="pgTo" min="1" inputmode="numeric" placeholder="Last">
+              </div>
+            </div>
+          </details>
+        </section>
+
+        <h2 class="sr-only" id="step3">Generate</h2>
+        <button class="btn btn-ink btn-run" id="runBtn" type="button" disabled><span data-icon="pen"></span><span>Generate explanations</span></button>
+        <p class="hint" id="estimate" aria-live="polite"></p>
+      </details>
+      <noscript><p class="hint">SlideScribe works entirely in your browser, so it needs JavaScript turned on.</p></noscript>
+    </div>
+  </div>
+
+  <div id="docViewer" tabindex="-1"></div>
+
+  <section class="story" id="story" aria-labelledby="storyTitle">
+    <header class="story-head">
+      <h2 id="storyTitle">One slide, worked through</h2>
+      <p>An example written for this page. Your own pages are explained by the Claude model you choose.</p>
+    </header>
+
+    <div class="story-grid">
+      <div class="story-stage" id="storyStage">
+        <div class="story-world" id="storyWorld">
+          <article class="doc-page" id="storyPage" aria-label="The finished page">
+            <p class="doc-n">Page 1</p>
+            <svg class="doc-slide" viewBox="0 0 960 540" aria-hidden="true"><use href="#exSlideArt"/></svg>
+            <h3>How fast an enzyme works</h3>
+            <p data-t="4,.27,.4">The Michaelis–Menten equation gives the speed of an enzyme reaction, <strong>v</strong>, for each concentration of <strong>substrate</strong> (the molecule the enzyme acts on), written [S].</p>
+            <ul>
+              <li data-t="4,.34,.47"><strong>V<sub>max</sub></strong> is the top speed, reached only when every enzyme molecule is occupied. The curve gets close to it and never quite arrives.</li>
+              <li data-t="4,.41,.54"><strong>K<sub>m</sub></strong> (the Michaelis constant) is the substrate concentration at which v is half of V<sub>max</sub>.</li>
+            </ul>
+            <h3 data-t="4,.48,.58">What a competitive inhibitor changes</h3>
+            <p data-t="4,.52,.68">It competes with the substrate for the active site, so more substrate is needed to reach half speed: the apparent K<sub>m</sub> rises. V<sub>max</sub> stays the same, because enough substrate outcompetes the inhibitor.</p>
+          </article>
+
+          <svg class="story-ink" viewBox="0 0 1000 800" role="img" aria-label="A lecture slide about Michaelis–Menten kinetics with handwritten notes: v is the speed of the reaction, Vmax the top speed, Km the substrate needed for half speed. In red: the inhibitor moves Km, Vmax stays the same.">
+            <g id="exSlide" transform="translate(190 140) scale(.66)">
+              <g id="exSlideArt">
+                <rect class="s-bg" x="1" y="1" width="958" height="538"/>
+                <text class="s-title" x="46" y="68">Enzyme kinetics</text>
+                <path class="s-rule" d="M46 90H914"/>
+                <g class="s-math">
+                  <text x="48" y="146">E + S</text><text x="198" y="146">ES</text><text x="312" y="146">E + P</text>
+                  <text class="s-small" x="146" y="126">k<tspan class="s-sub" dy="5">1</tspan></text><text class="s-small" x="144" y="172">k<tspan class="s-sub" dy="5">−1</tspan></text><text class="s-small" x="262" y="126">k<tspan class="s-sub" dy="5">2</tspan></text>
+                </g>
+                <path class="s-line" d="M134 134h50l-8-5M184 144h-50l8 5M248 139h50M290 134l8 5-8 5"/>
+                <g class="s-math s-eq">
+                  <text x="52" y="248"><tspan class="i">v</tspan> =</text>
+                  <text x="215" y="218" text-anchor="middle"><tspan class="i">V</tspan><tspan class="s-sub" dy="9">max</tspan><tspan dy="-9"> [S]</tspan></text>
+                  <text x="215" y="280" text-anchor="middle"><tspan class="i">K</tspan><tspan class="s-sub" dy="9">m</tspan><tspan dy="-9"> + [S]</tspan></text>
+                </g>
+                <path class="s-line" d="M126 236H304"/>
+                <text class="s-math" x="52" y="362"><tspan class="i">K</tspan><tspan class="s-sub" dy="7">m</tspan><tspan dy="-7"> = (</tspan><tspan class="i">k</tspan><tspan class="s-sub" dy="7">−1</tspan><tspan dy="-7"> + </tspan><tspan class="i">k</tspan><tspan class="s-sub" dy="7">2</tspan><tspan dy="-7">) / </tspan><tspan class="i">k</tspan><tspan class="s-sub" dy="7">1</tspan></text>
+                <text class="s-body" x="52" y="460">Steady state: d[ES]/dt ≈ 0</text>
+                <text class="s-body" x="52" y="500">Competitive inhibitor: K<tspan class="s-sub" dy="6">m,app</tspan><tspan dy="-6"> = K</tspan><tspan class="s-sub" dy="6">m</tspan><tspan dy="-6"> (1 + [I]/K</tspan><tspan class="s-sub" dy="6">i</tspan><tspan dy="-6">)</tspan></text>
+                <path class="s-axis" d="M540 118V400H920"/>
+                <path class="s-dash" d="M540 150H916"/>
+                <path class="s-curve" d="M540 400.0 550 379.2 560 361.5 570 346.4 580 333.3 590 321.9 600 311.8 610 302.8 620 294.7 630 287.5 640 281.0 650 275.0 660 269.6 670 264.6 680 260.0 690 255.8 700 251.9 710 248.2 720 244.8 730 241.7 740 238.7 750 235.9 760 233.3 770 230.9 780 228.6 790 226.4 800 224.3 810 222.4 820 220.5 830 218.8 840 217.1 850 215.5 860 214.0 870 212.5 880 211.1 890 209.8 900 208.5 910 207.3"/>
+                <path class="s-curve s-curve-2" d="M540 400.0 550 389.1 560 379.2 570 370.0 580 361.5 590 353.7 600 346.4 610 339.7 620 333.3 630 327.4 640 321.9 650 316.7 660 311.8 670 307.1 680 302.8 690 298.6 700 294.7 710 291.0 720 287.5 730 284.1 740 281.0 750 277.9 760 275.0 770 272.2 780 269.6 790 267.0 800 264.6 810 262.2 820 260.0 830 257.8 840 255.8 850 253.8 860 251.9 870 250.0 880 248.2 890 246.5 900 244.8 910 243.2"/>
+                <text class="s-small" x="514" y="128"><tspan class="i">v</tspan></text>
+                <text class="s-small" x="890" y="428">[S]</text>
+                <text class="s-small" x="866" y="140">V<tspan class="s-sub" dy="5">max</tspan></text>
+                <text class="s-small" x="820" y="292">+ inhibitor</text>
+              </g>
+            </g>
+
+            <g class="ink" id="storyNotes">
+              <g class="marker"><path data-t="1,0,.12" pathLength="1" d="M221 276C280 270 340 279 399 273"/><path data-t="1,.1,.22" pathLength="1" d="M222 311C282 315 342 306 401 312"/></g>
+              <path data-t="1,.2,.3" pathLength="1" d="M242 288C235 277 217 281 216 298 216 314 236 318 245 307 252 297 246 283 233 281"/>
+              <path data-t="1,.32,.4" pathLength="1" d="M96 262C130 262 178 270 209 291M195 289 210 292 206 278"/>
+              <g data-t="1,.36,.52" data-to="250 180"><text x="12" y="216">speed of</text><text x="12" y="246">the reaction</text></g>
+              <path data-t="1,.5,.6" pathLength="1" d="M462 84C492 146 478 244 398 269M412 256 397 270 415 275"/>
+              <g data-t="1,.54,.74" data-to="-120 420"><text x="404" y="40">top speed: every</text><text x="404" y="69">enzyme is busy</text></g>
+              <path data-t="1,.74,.84" pathLength="1" d="M108 350C150 338 210 346 280 332M267 324 282 331 270 343"/>
+              <g data-t="1,.78,.98" data-to="250 200"><text x="12" y="382">substrate</text><text x="12" y="411">needed for</text><text x="12" y="440">half speed</text></g>
+
+              <path data-t="2,0,.18" pathLength="1" d="M541 240C528 240 534 262 534 290 534 310 532 319 521 321.5 532 324 534 333 534 353 534 382 528 403 541 403"/>
+              <text data-t="2,.16,.24" x="462" y="330">half</text>
+              <path data-t="2,.26,.36" pathLength="1" d="M548 321C572 319 596 323 617 321"/>
+              <path data-t="2,.36,.46" pathLength="1" d="M619 323C617 350 621 378 619 401"/>
+              <path data-t="2,.48,.56" pathLength="1" d="M636 524C652 490 640 450 622 418M619 434 621 416 635 427"/>
+              <text data-t="2,.52,.66" data-to="-150 60" x="588" y="556">this is Km</text>
+              <path data-t="2,.68,.78" pathLength="1" d="M884 266C862 290 830 292 799 279M813 274 797 278 807 291"/>
+              <g data-t="2,.72,.94" data-to="-300 330"><text x="838" y="196">gets close,</text><text x="838" y="225">never quite</text><text x="838" y="254">there</text></g>
+
+              <g class="red">
+                <path data-t="3,0,.16" pathLength="1" d="M226 482C246 476 258 488 278 482S312 476 330 483 364 488 382 481 418 476 436 483 474 487 530 480"/>
+                <path data-t="3,.2,.34" pathLength="1" d="M622 424C645 435 668 434 690 420M675 420 692 418 688 434"/>
+                <path data-t="3,.38,.46" pathLength="1" d="M330 492C318 508 300 516 290 534M288 518 289 536 305 528"/>
+                <text data-t="3,.42,.62" data-to="70 90" x="176" y="566">the inhibitor moves Km...</text>
+                <text data-t="3,.64,.8" data-to="70 90" x="176" y="600">Vmax stays the same!</text>
+                <path data-t="3,.8,.92" pathLength="1" d="M250 612C310 608 380 611 448 607M444 615C390 619 320 617 262 621"/>
+                <path data-t="3,.88,1" pathLength="1" d="M792 219C780 211 756 214 755 229 756 243 786 246 797 235 803 226 795 216 778 216"/>
+              </g>
+            </g>
+          </svg>
         </div>
       </div>
-    </section>
 
-    <section class="card" aria-labelledby="step3">
-      <h2 class="step-label" id="step3"><span class="step-num"><span>3</span></span> Generate</h2>
-      <button class="cta" id="runBtn" type="button" disabled><span data-icon="sparkle"></span><span>Generate explanations</span></button>
-      <div class="cta-row">
-        <button class="cta-secondary" id="pauseBtn" type="button" disabled><span data-icon="pause"></span><span>Pause</span></button>
-        <button class="cta-secondary" id="cancelBtn" type="button" disabled><span data-icon="stop"></span><span>Cancel</span></button>
-        <button class="cta-secondary" id="resetBtn" type="button" disabled><span data-icon="restart"></span><span>Start over</span></button>
-      </div>
-      <p class="hint hint-center" id="estimate" aria-live="polite"></p>
-    </section>
-
-    <section class="prog-card hidden" id="progCard" aria-label="Progress">
-      <div class="prog-top">
-        <div class="prog-status" id="statusEl" role="status" aria-live="polite"></div>
-        <div class="prog-pct" id="pctEl" aria-hidden="true">0%</div>
-      </div>
-      <div class="prog-bar-bg" id="progBar" role="progressbar" aria-label="Pages explained" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="prog-bar-fill" id="barFill"></div></div>
-      <p class="prog-cost" id="costEl"></p>
-      <div class="log-feed" id="logFeed" aria-label="Pages"></div>
-    </section>
-
-    <div class="banner banner-err hidden" id="errBanner" role="alert">
-      <span class="banner-icon" data-icon="alert"></span>
-      <span id="errMsg"></span>
+      <ol class="story-steps">
+        <li><div><h3>The slide, as projected</h3><p>A formula, a graph and two lines of shorthand. It made sense while someone was talking over it.</p></div></li>
+        <li><div><h3>What the letters stand for</h3><p><b>v</b> is the speed of the reaction and [S] the substrate concentration. <b>V<sub>max</sub></b> is the top speed. <b>K<sub>m</sub></b> is the [S] that gives half of it.</p></div></li>
+        <li><div><h3>How to read the graph</h3><p>Start at half of V<sub>max</sub>, go across to the curve, then straight down. The concentration you land on is K<sub>m</sub>.</p></div></li>
+        <li><div><h3>What gets mixed up</h3><p>A competitive inhibitor raises the apparent K<sub>m</sub>. V<sub>max</sub> does not change: with enough substrate the enzyme still reaches the same top speed.</p></div></li>
+        <li><div><h3>The page you study from</h3><p>The slide stays on top and the notes become full sentences under it. That is one page of the Word or PDF file.</p><p><a class="btn" href="#tool">Try it with your own PDF</a></p></div></li>
+      </ol>
     </div>
+  </section>
 
-    <section id="doneWrap" class="hidden" aria-label="Result">
-      <div class="banner banner-ok">
-        <span class="banner-icon" data-icon="check"></span>
-        <span id="doneMsg"></span>
-      </div>
-      <div class="dl-row">
-        <button class="cta-dl" id="dlBtn" type="button"><span data-icon="download"></span><span>Download Word (.docx)</span></button>
-        <button class="cta-dl alt" id="pdfBtn" type="button"><span data-icon="download"></span><span>Download PDF</span></button>
-      </div>
-    </section>
-  </main>
+  <section class="key" aria-labelledby="keyTitle">
+    <h2 id="keyTitle">Every page gets a mark</h2>
+    <p class="key-lead">Nothing is skipped silently. While a run is going, each thumbnail is marked with how that page went.</p>
+    <dl>
+      <div><svg viewBox="0 0 100 60" class="k-done" aria-hidden="true"><use href="#mark-done"/></svg><dt>Explained</dt><dd>Saved in this browser as soon as it is ready, so a reload does not lose it.</dd></div>
+      <div><svg viewBox="0 0 100 60" class="k-wait" aria-hidden="true"><use href="#mark-waiting"/></svg><dt>Waiting to try again</dt><dd>Rate limits, overloads and network errors are retried. After six failed attempts the run pauses.</dd></div>
+      <div><svg viewBox="0 0 100 60" class="k-red" aria-hidden="true"><use href="#mark-truncated"/></svg><dt>Cut short</dt><dd>The explanation reached the length limit. You keep what was written, and the document says it is incomplete.</dd></div>
+      <div><svg viewBox="0 0 100 60" class="k-red" aria-hidden="true"><use href="#mark-declined"/></svg><dt>Declined</dt><dd>Claude would not explain it. The page stays in the document with a note.</dd></div>
+      <div><svg viewBox="0 0 100 60" class="k-red" aria-hidden="true"><use href="#mark-failed"/></svg><dt>Failed</dt><dd>When the run ends you can retry only these pages. The finished ones are kept.</dd></div>
+    </dl>
+  </section>
+</main>
 
-  <footer class="site-footer">
-    <p>SlideScribe runs in your browser. Your PDF and API key go only to the Anthropic API, and nothing is stored on any server.</p>
-    <p><a href="https://github.com/danilomonge/Slidescribe" target="_blank" rel="noopener noreferrer">Source code</a> <span aria-hidden="true">/</span> MIT License</p>
-  </footer>
-
-</div>
+<footer class="site-footer">
+  <p>SlideScribe runs in your browser. Your PDF and API key go only to the Anthropic API, and nothing is stored on any server.</p>
+  <p><a href="https://github.com/danilomonge/Slidescribe" target="_blank" rel="noopener noreferrer">Source code</a>, MIT License</p>
+</footer>
 
 <div id="pageModal" class="page-modal hidden" aria-hidden="true">
   <div class="page-modal-card" role="dialog" aria-modal="true" aria-labelledby="pageModalTitle">
@@ -207,9 +313,10 @@
 <script src="assets/scripts/helpers.js"></script>
 <script src="assets/scripts/anthropic.js"></script>
 <script src="assets/scripts/exporters.js"></script>
+<script src="assets/scripts/page-marks.js"></script>
 <script src="assets/scripts/core.js"></script>
 <script src="assets/scripts/undo.js"></script>
-<script src="assets/scripts/paper-planes.js"></script>
+<script src="assets/scripts/story.js"></script>
 <script src="assets/scripts/bootstrap.js"></script>
 </body>
 </html>

@@ -23,7 +23,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const log = message => console.log(`  ${message}`);
 
 // ── Static server ────────────────────────────────────────────────
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.ttf': 'font/ttf', '.pdf': 'application/pdf', '.png': 'image/png', '.webp': 'image/webp' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.pdf': 'application/pdf', '.png': 'image/png', '.webp': 'image/webp' };
 const server = createServer((req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   const file = join(root, path === '/' ? 'index.html' : path);
@@ -224,7 +224,10 @@ await step('page loads cleanly with defaults', async () => {
   assert.equal(await evaluate('promptTxt.value === DEFAULT_PROMPT'), true);
   assert.equal(await evaluate('runBtn.disabled'), true);
   assert.equal(await evaluate('pauseBtn.textContent'), 'Pause');
-  assert.equal(await evaluate('document.querySelectorAll(".paper-plane svg").length'), 13);
+  assert.equal(await evaluate('document.body.dataset.stage'), 'empty');
+  assert.equal(await evaluate(`[...document.querySelectorAll('[data-icon]')].every(n => n.querySelector('svg path'))`), true, 'icons drawn');
+  // Generate is within the first screen, before any scrolling.
+  assert.ok(await evaluate('runBtn.getBoundingClientRect().bottom <= window.innerHeight'), 'Generate is in the first screen');
   await screenshot('1-start');
 });
 
@@ -233,6 +236,7 @@ await step('a PDF loads with thumbnails, page numbers and a cost estimate', asyn
   await chooseFile();
   await waitFor(`estimateEl.textContent.includes('$')`, 'estimate');
   assert.equal(await evaluate('runBtn.disabled'), false);
+  assert.equal(await evaluate('document.body.dataset.stage'), 'loaded');
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('#thumbGrid .pg')].map(n => n.textContent)`), ['1', '2', '3', '4']);
   log(await evaluate('estimateEl.textContent'));
 });
@@ -244,6 +248,8 @@ await step('a run explains every page, retrying, declining and truncating as the
   assert.equal(requests.length, 5);
   const statuses = await evaluate(`[...pageResults.values()].map(r => r.status).sort()`);
   assert.deepEqual(statuses, ['declined', 'ok', 'ok', 'truncated']);
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('#thumbGrid .thumb')].map(n => n.dataset.mark).sort()`), ['declined', 'done', 'done', 'truncated']);
+  assert.equal(await evaluate(`document.querySelectorAll('.doc-preview-page.is-truncated').length`), 1);
   assert.match(await evaluate('costEl.textContent'), /\$/);
   assert.equal(await evaluate(`document.querySelectorAll('#generatedPreview .doc-preview-page').length`), 4);
   assert.equal(await evaluate(`document.querySelectorAll('#generatedPreview .doc-preview-note').length`), 2);
@@ -382,6 +388,22 @@ await step('the layout holds on a phone', async () => {
   assert.ok(overflow <= 0, `horizontal overflow ${overflow}px`);
   await screenshot('4-mobile');
   await cdp.send('Emulation.clearDeviceMetricsOverride');
+});
+
+await step('the worked example draws its notes with the scroll and ends as the finished page', async () => {
+  await load();
+  const at = async (selector, block) => {
+    await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: ${JSON.stringify(block)}, behavior: 'instant' })`);
+    await sleep(250);
+    return evaluate(`({ mark: getComputedStyle(document.querySelector('#storyNotes path')).opacity, page: getComputedStyle(storyPage).visibility })`);
+  };
+  assert.deepEqual(await at('.story-steps li:first-child', 'start'), { mark: '0', page: 'hidden' });
+  assert.equal((await at('.story-steps li:nth-child(3)', 'start')).mark, '1');
+  assert.deepEqual(await at('.story-steps li:last-child', 'end'), { mark: '0', page: 'visible' });
+  await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await sleep(200);
+  assert.deepEqual(await at('#story', 'start'), { mark: '1', page: 'visible' });
+  await cdp.send('Emulation.setEmulatedMedia', { features: [] });
 });
 
 await step('no console errors or CSP violations', async () => {

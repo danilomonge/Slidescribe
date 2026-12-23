@@ -169,6 +169,7 @@ function renderPreview() {
     thumbObserver.observe(thumb);
     return thumb;
   }));
+  refreshPageMarks();
 }
 
 async function drawThumbnail(thumb, pg, token) {
@@ -252,6 +253,7 @@ function refreshUI() {
   for (const control of [languageSel, promptTxt, modelSel, scaleSel, pgFrom, pgTo]) control.disabled = isRunning;
   fileInput.disabled = isRunning;
   dropZone.classList.toggle('disabled', isRunning);
+  refreshStage();
   updateEstimate(pages);
 }
 
@@ -260,13 +262,14 @@ function setButtonLabel(button, label, iconName) {
 }
 
 async function updateEstimate(pages = pdf ? pagesToProcess() : []) {
-  if (!pdf || !pages.length) { estimateEl.textContent = ''; return; }
+  const keyNote = hasValidKey() ? '' : ' Paste your API key to start.';
+  if (!pdf || !pages.length) { estimateEl.textContent = pdf ? '' : 'Load a PDF to see what it will cost before you start.'; return; }
   try {
     const page = await pdf.getPage(pages[0]);
     const size = renderSize(page, parseFloat(scaleSel.value));
     const model = MODELS[modelSel.value];
     const cost = estimateRunCost(modelSel.value, pages.length, size.width, size.height);
-    estimateEl.textContent = `About ${formatUsd(cost)} for ${pages.length} ${pages.length === 1 ? 'page' : 'pages'} with ${model.name}. You only pay Anthropic for what you use.`;
+    estimateEl.textContent = `About ${formatUsd(cost)} for ${pages.length} ${pages.length === 1 ? 'page' : 'pages'} with ${model.name}. You only pay Anthropic for what you use.${keyNote}`;
   } catch {
     estimateEl.textContent = '';
   }
@@ -342,6 +345,7 @@ async function startProcessing({ resume = false } = {}) {
     try { await idbSet(PDF_KEY, pdfBuffer.slice(0)); } catch (error) { console.warn('Could not save the PDF', error); }
   }
 
+  doneWrap.classList.remove('just-finished');
   pauseRequested = false;
   cancelRequested = false;
   isRunning = true;
@@ -356,6 +360,9 @@ async function startProcessing({ resume = false } = {}) {
   renderPreview();
   refreshUI();
   updateProgress();
+  // The button that started the run is gone; keep keyboard users on the controls.
+  pauseBtn.focus({ preventScroll: true });
+  bringIntoView(progCard);
 
   try {
     await processRun();
@@ -372,9 +379,11 @@ async function startProcessing({ resume = false } = {}) {
     runAbort = null;
     pauseAbort = null;
     finish();
+    settleLogs(currentRun?.status === 'cancelled' ? 'Not explained' : 'Waiting to resume');
     renderPreview();
     refreshUI();
     if (currentRun && currentRun.status !== 'done' && pageResults.size) showResults(true);
+    if (currentRun?.status === 'done') { doneMsg.focus({ preventScroll: true }); bringIntoView(doneWrap); }
   }
 }
 
@@ -441,6 +450,7 @@ async function processRun() {
   await saveRunMeta();
   updateProgress();
   setStatus(`Done. ${describeDone()}`, { busy: false });
+  doneWrap.classList.add('just-finished');
   showResults(true);
 }
 
@@ -510,6 +520,7 @@ function describeDone() {
 
 function updateProgress() {
   if (!currentRun) return;
+  refreshPageMarks();
   const total = currentRun.pages.length;
   const done = currentRun.pages.filter(pg => pageResults.has(pg)).length;
   const pct = total ? Math.round((done / total) * 100) : 0;

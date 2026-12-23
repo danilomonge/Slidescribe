@@ -22,6 +22,13 @@ function setStatus(message, { busy = true } = {}) {
 function showError(message) {
   errMsg.textContent = message;
   errBanner.classList.remove('hidden');
+  bringIntoView(errBanner);
+}
+
+// Scrolls only when the start of the element is out of sight.
+function bringIntoView(node) {
+  const { top } = node.getBoundingClientRect();
+  if (top < 0 || top > window.innerHeight * 0.75) node.scrollIntoView({ block: 'start' });
 }
 
 function hideError() {
@@ -45,6 +52,14 @@ function logPage(pg, message, type) {
   if (currentRun) {
     currentRun.logs = (currentRun.logs || []).filter(item => item.pg !== pg);
     currentRun.logs.push({ pg, message, type });
+    refreshPageMarks();
+  }
+}
+
+// When a run stops, its unfinished pages are no longer being explained or retried.
+function settleLogs(message) {
+  for (const { pg, type } of [...(currentRun?.logs || [])]) {
+    if (type === 'active' || type === 'waiting') logPage(pg, message, 'waiting');
   }
 }
 

@@ -1,0 +1,78 @@
+/* The worked example. Static by default (annotated slide, then the finished
+   page); story.js adds .is-live and drives it with the scroll. */
+.story { padding-top: 64px; border-top: 1.5px solid var(--print); }
+body:not([data-stage=empty], [data-stage=loaded]) .story { display: none; }
+.story-head h2 { font-size: clamp(2rem, 4.4vw, 3.75rem); font-weight: 500; line-height: 1.05; letter-spacing: -.02em; }
+.story-head p { margin-top: .75rem; max-width: 34em; font-size: 1.1875rem; }
+
+.story-ink { display: block; width: 100%; height: auto; overflow: visible; }
+/* The board has empty room at the bottom that only the finished page uses. */
+.story:not(.is-live) .story-ink { margin-bottom: -15%; }
+.story-world { display: flex; flex-direction: column-reverse; gap: 32px; }
+.doc-page { background: var(--sheet); border: 1px solid var(--rule); padding: 32px; max-width: 640px; font-size: 1.0625rem; line-height: 1.45; }
+.doc-n { padding-bottom: .3rem; margin-bottom: 1rem; border-bottom: 2px solid var(--pen); color: var(--pen); font-weight: 650; }
+.doc-slide { display: block; width: 100%; height: auto; margin-bottom: 1.25rem; }
+.doc-page h3 { font-size: 1.25em; line-height: 1.2; margin-bottom: .35em; }
+.doc-page p, .doc-page ul { margin-bottom: .6em; }
+.doc-page ul { padding-left: 1.1em; }
+.doc-page strong { font-weight: 650; }
+.doc-page sub, .story-steps sub { font-size: .7em; line-height: 0; }
+
+/* The example slide: ordinary lecture slide, nothing to do with our type. */
+.s-bg { fill: #fff; stroke: #8796ad; stroke-width: 1.5; }
+.story text { fill: #26334a; }
+.s-title { font: 700 40px Arial, Helvetica, sans-serif; }
+.s-rule { stroke: #2f6f8f; stroke-width: 4; }
+.s-math, .s-math text { font: 28px var(--serif); }
+.s-math.s-eq text { font-size: 38px; }
+.s-body { font: 21px Arial, Helvetica, sans-serif; }
+.story text.s-small, .s-math text.s-small { font: 21px var(--serif); }
+.s-sub { font-size: .66em; }
+.i { font-style: italic; }
+.s-line, .s-axis, .s-dash, .s-curve { fill: none; stroke: #26334a; stroke-width: 2; }
+.s-dash { stroke-dasharray: 7 6; stroke-width: 1.5; }
+.s-curve { stroke: #2f6f8f; stroke-width: 3.5; }
+.s-curve-2 { stroke-dasharray: 11 5; stroke: #7a8aa0; }
+
+.ink path { fill: none; stroke: var(--pen); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
+.ink text { fill: var(--pen); font: 23px var(--hand); }
+.ink .red path { stroke: var(--red); }
+.ink .red text { fill: var(--red); font-size: 25px; }
+.ink .marker { mix-blend-mode: multiply; }
+.ink .marker path { stroke: var(--marker); stroke-width: 33; stroke-linecap: butt; }
+
+.story-steps { list-style: none; padding: 40px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1.75rem 2.5rem; }
+.story-steps h3 { font-size: 1.625rem; font-weight: 600; line-height: 1.15; margin-bottom: .5rem; }
+.story-steps p { font-size: 1.1875rem; line-height: 1.45; max-width: 30em; }
+.story-steps b { font-weight: 650; }
+.story-steps p + p { margin-top: 1.25rem; }
+
+/* Live */
+.story.is-live .story-grid { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; gap: 48px; align-items: start; }
+.story.is-live .story-stage { position: sticky; top: 0; height: 100vh; height: 100svh; clip-path: inset(0 -24px 0 -100vw); }
+.story.is-live .story-world { display: block; position: absolute; left: 0; top: 0; width: 1000px; height: 800px; transform-origin: 0 0; }
+.story.is-live .story-ink { position: absolute; inset: 0; width: 1000px; height: 800px; }
+.story.is-live .doc-page { position: absolute; left: 217px; top: 0; width: 566px; height: 800px; max-width: none; padding: 26px 43px 0; font-size: 14.5px; line-height: 1.42; visibility: hidden; }
+.story.is-live .doc-n { font-size: 17px; margin-bottom: 0; height: 34px; }
+.story.is-live .doc-slide { visibility: hidden; width: 480px; height: 270px; margin: 18px 0 20px; }
+.story.is-live .doc-page h3 { font-size: 18.5px; }
+.story.is-live .story-steps { display: block; padding: 0; gap: 0; }
+.story.is-live .story-steps li { height: 125vh; }
+.story.is-live .story-steps li:first-child { height: 90vh; }
+.story.is-live .story-steps li:last-child { height: 180vh; }
+.story.is-live .story-steps li > div { position: sticky; top: 34vh; padding-bottom: 12vh; }
+
+@media (max-width: 899px) {
+  .story { padding-top: 40px; }
+  .doc-page { padding: 20px 18px; }
+  .story.is-live .story-grid { display: block; }
+  .story.is-live .story-stage { z-index: 1; height: 61vh; height: 61svh; margin-inline: -16px; overflow: hidden; clip-path: none; background: var(--paper); border-block: 1.5px solid var(--print); }
+  .story.is-live .story-head { padding-bottom: 28px; }
+  .story.is-live .story-steps li { height: 110vh; }
+  .story.is-live .story-steps li:first-child { height: 70vh; }
+  .story.is-live .story-steps li:last-child { height: 180vh; }
+  .story.is-live .story-steps li > div { top: 64svh; padding: 0 0 24px; }
+  .story-steps h3 { font-size: 1.4375rem; margin-bottom: .35rem; }
+  .story-steps p { font-size: 1.0625rem; line-height: 1.4; }
+  .story-steps p + p { margin-top: .8rem; }
+}
