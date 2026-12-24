@@ -130,11 +130,20 @@ function syncPageInputs() {
 
 // ── Thumbnails (rendered when they scroll into view) ─────────────
 let thumbObserver = null;
+// Thumbnails still being drawn. Redrawing the grid cancels them, so no work
+// goes into a canvas that is no longer on the page.
+const thumbRenderTasks = new Set();
+
+function stopThumbnailRenders() {
+  thumbObserver?.disconnect();
+  for (const task of thumbRenderTasks) task.cancel();
+  thumbRenderTasks.clear();
+  return ++previewRenderToken;
+}
 
 function renderPreview() {
+  const token = stopThumbnailRenders();
   if (!pdf) { previewWrap.classList.add('hidden'); return; }
-  const token = ++previewRenderToken;
-  thumbObserver?.disconnect();
   thumbObserver = new IntersectionObserver(entries => {
     for (const entry of entries) {
       if (!entry.isIntersecting) continue;
@@ -173,6 +182,7 @@ function renderPreview() {
 }
 
 async function drawThumbnail(thumb, pg, token) {
+  let task = null;
   try {
     const page = await pdf.getPage(pg);
     if (token !== previewRenderToken) return;
@@ -183,9 +193,13 @@ async function drawThumbnail(thumb, pg, token) {
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    await page.render({ canvasContext: ctx, viewport }).promise;
+    task = page.render({ canvasContext: ctx, viewport });
+    thumbRenderTasks.add(task);
+    await task.promise;
   } catch (error) {
-    console.warn(`Could not draw page ${pg}`, error);
+    if (token === previewRenderToken && error?.name !== 'RenderingCancelledException') console.warn(`Could not draw page ${pg}`, error);
+  } finally {
+    if (task) thumbRenderTasks.delete(task);
   }
 }
 
@@ -204,9 +218,18 @@ function showModal(title) {
   pageModalClose.focus();
 }
 
+// A page or image that cannot be shown leaves a short message in the viewer
+// in place of an empty canvas.
+function setModalMessage(text) {
+  pageModalMsg.textContent = text;
+  pageModalMsg.classList.toggle('hidden', !text);
+  pageModalCanvas.classList.toggle('hidden', !!text);
+}
+
 function startModalRender() {
   modalRenderTask?.cancel();
   modalRenderTask = null;
+  setModalMessage('');
   pageModalCanvas.getContext('2d').clearRect(0, 0, pageModalCanvas.width, pageModalCanvas.height);
   return ++modalRenderToken;
 }
@@ -232,7 +255,10 @@ async function openPageModal(pg) {
     modalRenderTask = task;
     await task.promise;
   } catch (error) {
-    if (token === modalRenderToken && error?.name !== 'RenderingCancelledException') console.warn(`Could not show page ${pg}`, error);
+    if (token === modalRenderToken && error?.name !== 'RenderingCancelledException') {
+      console.warn(`Could not show page ${pg}`, error);
+      setModalMessage(`Page ${pg} could not be drawn from the PDF.`);
+    }
   } finally {
     if (modalRenderTask === task) modalRenderTask = null;
   }
@@ -248,7 +274,10 @@ async function openImageModal(src, title) {
     pageModalCanvas.height = img.naturalHeight;
     pageModalCanvas.getContext('2d').drawImage(img, 0, 0);
   } catch (error) {
-    if (token === modalRenderToken) console.warn(`Could not show ${title}`, error);
+    if (token === modalRenderToken) {
+      console.warn(`Could not show ${title}`, error);
+      setModalMessage('This image could not be shown.');
+    }
   }
 }
 
@@ -635,6 +664,7 @@ async function startOver() {
   fileInput.value = '';
   fileBadge.classList.add('hidden');
   previewWrap.classList.add('hidden');
+  stopThumbnailRenders();
   thumbGrid.replaceChildren();
   pgFrom.value = '';
   pgTo.value = '';
