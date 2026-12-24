@@ -34,6 +34,10 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   cancelled or dropped.
 - The live cost uses the price of the model that answered, which can differ from the chosen one
   after a server-side fallback, when that model is in the price list.
+- A page the viewer cannot draw from the PDF, or an image it cannot show, now says so in the
+  viewer instead of leaving an empty frame.
+- Redrawing the thumbnails (after leaving a page out, undoing or starting over) cancels the
+  thumbnails still being drawn, so no work goes into a grid that is no longer on the page.
 
 ---
 

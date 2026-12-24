@@ -285,6 +285,7 @@ body[data-stage=done] .done-flight { display: block; }
 .page-modal-close:hover { background: var(--pen-wash); }
 .page-modal-body { padding: 16px; overflow: auto; }
 .page-modal-canvas { display: block; width: 100%; height: auto; border: 1px solid var(--cm); }
+.page-modal-msg { padding: 2.5rem 1rem; text-align: center; color: var(--print-2); }
 
 /* ── Key to the marks, footer ─────────────────────────────────── */
 .key { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: 0 56px; align-items: start; padding-block: 96px 88px; }

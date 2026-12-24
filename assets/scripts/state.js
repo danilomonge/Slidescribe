@@ -18,7 +18,7 @@ const dropZone = $('dropZone'), fileInput = $('fileInput'),
       setup = $('setup'), moreOptions = $('moreOptions'), docViewer = $('docViewer'),
       doneWrap = $('doneWrap'), doneMsg = $('doneMsg'), dlBtn = $('dlBtn'), pdfBtn = $('pdfBtn'),
       pageModal = $('pageModal'), pageModalTitle = $('pageModalTitle'),
-      pageModalCanvas = $('pageModalCanvas'), pageModalClose = $('pageModalClose');
+      pageModalCanvas = $('pageModalCanvas'), pageModalMsg = $('pageModalMsg'), pageModalClose = $('pageModalClose');
 
 // ── State ────────────────────────────────────────────────────────
 const API_KEY_SESSION = 'slidescribe-api-key';
