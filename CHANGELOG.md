@@ -25,6 +25,9 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - When a run stops, unfinished pages say they are waiting to resume.
 
 ### Fixed
+- Start over and loading another PDF now let go of the previous document (its pages, fonts and
+  worker thread) once nothing is drawing from it, instead of keeping it in memory.
+- A thumbnail that cannot be drawn shows the failed mark instead of staying blank.
 - When a network or an ad blocker refuses the PDF reader, the page starts anyway and says so.
   Before, no button worked and nothing explained why. The Word and PDF downloads do the same.
 - An answer that breaks off, times out or is not valid JSON after the API has replied is now
