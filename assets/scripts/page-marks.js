@@ -37,10 +37,16 @@ function drawMark(name) {
 function refreshPageMarks() {
   for (const thumb of thumbGrid.children) {
     const pg = Number(thumb.dataset.page);
-    const mark = pageMark(pg);
-    if ((thumb.dataset.mark || '') === mark) continue;
+    const runMark = pageMark(pg);
+    // A thumbnail PDF.js could not draw would otherwise stay blank, so it
+    // carries the failed mark until the run has something to say about it.
+    const unreadable = !runMark && thumb.dataset.drawFailed === 'true';
+    const mark = unreadable ? 'failed' : runMark;
+    const label = unreadable ? 'could not be drawn' : (PAGE_MARKS[mark] || '');
+    if ((thumb.dataset.mark || '') === mark && (thumb.dataset.markLabel || '') === label) continue;
     thumb.dataset.mark = mark;
-    thumb.setAttribute('aria-label', `Show page ${pg}${mark ? `, ${PAGE_MARKS[mark]}` : ''}`);
+    thumb.dataset.markLabel = label;
+    thumb.setAttribute('aria-label', `Show page ${pg}${label ? `, ${label}` : ''}`);
     thumb.querySelector('.pen-mark')?.remove();
     if (mark) thumb.append(drawMark(mark));
   }

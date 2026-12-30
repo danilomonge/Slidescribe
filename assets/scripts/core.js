@@ -25,10 +25,21 @@ async function loadFile(file) {
 async function loadPdfSource(bytes, meta, { fresh = false, selection = null } = {}) {
   closePageModal();
   if (missingPdfReader()) { showError(missingPdfReader()); return false; }
+  let loadingTask = null;
   try {
-    const doc = await pdfjsLib.getDocument({ data: new Uint8Array(bytes.slice(0)), isEvalSupported: false }).promise;
+    loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(bytes.slice(0)), isEvalSupported: false });
+    const doc = await loadingTask.promise;
+    const previous = pdf;
     pdf = doc;
+    if (previous && previous !== doc) {
+      // Nothing may still be drawing from the old document when it goes.
+      stopThumbnailRenders();
+      closePageModal();
+      releasePdf(previous);
+    }
   } catch (error) {
+    // A PDF that failed to open still holds its worker until it is destroyed.
+    releasePdf(loadingTask);
     showError(`This PDF could not be opened. ${error?.message || ''}`.trim());
     return false;
   }
@@ -52,6 +63,15 @@ async function loadPdfSource(bytes, meta, { fresh = false, selection = null } = 
   renderPreview();
   refreshUI();
   return true;
+}
+
+// A PDF.js document keeps its pages, fonts and its own worker thread until it
+// is destroyed, so one that is no longer shown is let go.
+function releasePdf(doc) {
+  if (!doc?.destroy) return;
+  Promise.resolve()
+    .then(() => doc.destroy())
+    .catch(error => console.warn('Could not release the previous PDF', error));
 }
 
 // ── Page selection ───────────────────────────────────────────────
@@ -204,7 +224,11 @@ async function drawThumbnail(thumb, pg, token) {
     thumbRenderTasks.add(task);
     await task.promise;
   } catch (error) {
-    if (token === previewRenderToken && error?.name !== 'RenderingCancelledException') console.warn(`Could not draw page ${pg}`, error);
+    if (token === previewRenderToken && error?.name !== 'RenderingCancelledException') {
+      console.warn(`Could not draw page ${pg}`, error);
+      thumb.dataset.drawFailed = 'true';
+      refreshPageMarks();
+    }
   } finally {
     if (task) thumbRenderTasks.delete(task);
   }
@@ -331,14 +355,17 @@ function setButtonLabel(button, label, iconName) {
 async function updateEstimate(pages = pdf ? pagesToProcess() : []) {
   const keyNote = hasValidKey() ? '' : ' Paste your API key to start.';
   if (!pdf || !pages.length) { estimateEl.textContent = pdf ? '' : 'Load a PDF to see what it will cost before you start.'; return; }
+  const doc = pdf;
   try {
-    const page = await pdf.getPage(pages[0]);
+    const page = await doc.getPage(pages[0]);
+    if (doc !== pdf) return;
     const size = renderSize(page, parseFloat(scaleSel.value));
     const model = MODELS[modelSel.value];
     const cost = estimateRunCost(modelSel.value, pages.length, size.width, size.height);
     estimateEl.textContent = `About ${formatUsd(cost)} for ${pages.length} ${pages.length === 1 ? 'page' : 'pages'} with ${model.name}. You only pay Anthropic for what you use.${keyNote}`;
   } catch {
-    estimateEl.textContent = '';
+    // A PDF replaced or let go meanwhile leaves the newer estimate alone.
+    if (doc === pdf) estimateEl.textContent = '';
   }
 }
 
@@ -664,6 +691,7 @@ async function startOver() {
     await runFinished;
   }
   await discardRun();
+  const previous = pdf;
   pdf = null;
   pdfBuffer = null;
   pdfFileMeta = null;
@@ -677,6 +705,9 @@ async function startOver() {
   pgTo.value = '';
   hideError();
   closePageModal();
+  // The run has stopped and the thumbnails and viewer are cancelled above, so
+  // the old document can go without cutting anything short.
+  releasePdf(previous);
   refreshUI();
   dropZone.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
