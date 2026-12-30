@@ -1,3 +1,9 @@
+// ── Libraries served by a CDN ────────────────────────────────────
+function missingLibrary(what, host) {
+  return `The ${what} could not be loaded from ${host}. Check your connection or ad blocker, then reload the page. Work you already saved in this browser is kept.`;
+}
+const missingPdfReader = () => (globalThis.pdfjsLib ? '' : missingLibrary('PDF reader', 'cdnjs.cloudflare.com'));
+
 // ── Loading a PDF ────────────────────────────────────────────────
 async function loadFile(file) {
   if (!file) return;
@@ -18,6 +24,7 @@ async function loadFile(file) {
 
 async function loadPdfSource(bytes, meta, { fresh = false, selection = null } = {}) {
   closePageModal();
+  if (missingPdfReader()) { showError(missingPdfReader()); return false; }
   try {
     const doc = await pdfjsLib.getDocument({ data: new Uint8Array(bytes.slice(0)), isEvalSupported: false }).promise;
     pdf = doc;
@@ -723,7 +730,9 @@ async function downloadExport(kind) {
     }
   } catch (error) {
     console.error(error);
-    showError(`The ${kind === 'docx' ? 'Word' : 'PDF'} file could not be created: ${error?.message || error}`);
+    if (kind === 'docx' && !globalThis.docx) showError(missingLibrary('Word exporter', 'cdn.jsdelivr.net'));
+    else if (kind === 'pdf' && !globalThis.jspdf) showError(missingLibrary('PDF exporter', 'cdnjs.cloudflare.com'));
+    else showError(`The ${kind === 'docx' ? 'Word' : 'PDF'} file could not be created: ${error?.message || error}`);
   } finally {
     button.disabled = false;
     label.textContent = original;
