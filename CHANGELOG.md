@@ -25,6 +25,8 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - When a run stops, unfinished pages say they are waiting to resume.
 
 ### Fixed
+- When a network or an ad blocker refuses the PDF reader, the page starts anyway and says so.
+  Before, no button worked and nothing explained why. The Word and PDF downloads do the same.
 - An answer that breaks off, times out or is not valid JSON after the API has replied is now
   retried like any other temporary error, instead of stopping the whole run.
 - Loading another PDF while explained pages are saved now asks first, because it discards them.

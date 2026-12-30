@@ -93,3 +93,4 @@ if (window.matchMedia('(max-width: 899px), (max-height: 859px)').matches) moreOp
 setupUndoRedo();
 initStory();
 restoreSavedRun();
+if (missingPdfReader()) showError(missingPdfReader());
