@@ -116,6 +116,9 @@ const RICH = [
   '> Greek letters: α β γ δ, arrows ⇒ ←, sums ∑ ∫ √ ∞ 😀'
 ].join('\n');
 
+// Each scripted answer uses this many tokens.
+const ANSWER_USAGE = { input: 2100, output: 900 };
+const FALLBACK_MODEL = 'claude-opus-5-5';
 const requests = [];
 let mockDelayMs = 0;
 let scenario = [];
@@ -130,10 +133,12 @@ const apiResponse = (body, status = 200, extraHeaders = []) => ({
   ],
   body: Buffer.from(JSON.stringify(body)).toString('base64')
 });
-const message = (text, stop = 'end_turn') => ({
-  id: 'msg_test', type: 'message', role: 'assistant', model: 'claude-sonnet-5-5', stop_reason: stop, stop_details: null,
+// Like the real API, an answer names the model that wrote it: the one asked
+// for, or another one after a server-side fallback.
+const message = (text, stop = 'end_turn', model = 'claude-sonnet-5-5') => ({
+  id: 'msg_test', type: 'message', role: 'assistant', model, stop_reason: stop, stop_details: null,
   content: [{ type: 'thinking', thinking: '', signature: 'sig' }, { type: 'text', text }],
-  usage: { input_tokens: 2100, output_tokens: 900 }
+  usage: { input_tokens: ANSWER_USAGE.input, output_tokens: ANSWER_USAGE.output }
 });
 
 cdp.on('Fetch.requestPaused', async ({ requestId, request }) => {
@@ -152,12 +157,14 @@ cdp.on('Fetch.requestPaused', async ({ requestId, request }) => {
   const index = requests.push({ headers, body }) - 1;
   if (mockDelayMs) await sleep(mockDelayMs);
   const step = scenario[index] || 'ok';
+  const model = body.model;
   let response;
   if (step === 'overloaded') response = apiResponse({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }, 529, [{ name: 'retry-after', value: '0' }]);
-  else if (step === 'refusal') response = apiResponse({ ...message(''), stop_reason: 'refusal', stop_details: { type: 'refusal', category: 'bio' }, content: [] });
-  else if (step === 'truncated') response = apiResponse(message('# Partial\nThis explanation stops mid', 'max_tokens'));
-  else if (step === 'empty') response = apiResponse(message(''));
-  else response = apiResponse(message(RICH));
+  else if (step === 'refusal') response = apiResponse({ ...message('', 'end_turn', model), stop_reason: 'refusal', stop_details: { type: 'refusal', category: 'bio' }, content: [] });
+  else if (step === 'truncated') response = apiResponse(message('# Partial\nThis explanation stops mid', 'max_tokens', model));
+  else if (step === 'empty') response = apiResponse(message('', 'end_turn', model));
+  else if (step === 'fallback') response = apiResponse(message(RICH, 'end_turn', FALLBACK_MODEL));
+  else response = apiResponse(message(RICH, 'end_turn', model));
   // A request the page aborted (cancel) can no longer be answered; that is expected.
   await cdp.send('Fetch.fulfillRequest', { requestId, ...response }).catch(error => {
     if (!/Invalid InterceptionId/.test(error.message)) problems.push(`mock: ${error.message}`);
@@ -336,6 +343,27 @@ await step('Haiku requests carry no fallback and a chosen language', async () =>
   assert.match(body.messages[0].content[1].text, /Write the explanation in Spanish\./);
   assert.deepEqual(await evaluate('currentRun.pages'), [2]);
   assert.equal(await evaluate(`JSON.parse(localStorage.getItem('slidescribe-settings')).model`), 'claude-haiku-5-5');
+  // The answer came from Haiku, so the run is priced at Haiku's prices.
+  const haiku = await evaluate(`costUsd('claude-haiku-5-5', ${JSON.stringify(ANSWER_USAGE)})`);
+  assert.ok(Math.abs(await evaluate('currentRun.cost') - haiku) < 1e-12, 'Haiku run priced as Haiku');
+});
+
+await step('an answer from a fallback model is priced as the model that answered', async () => {
+  await setValue('#model', 'claude-sonnet-5-5', 'change');
+  await setValue('#pgFrom', '3');
+  await setValue('#pgTo', '3');
+  const before = requests.length;
+  scenario[before] = 'fallback';
+  await evaluate('runBtn.click()');
+  await waitFor(`currentRun && currentRun.status === 'done' && currentRun.pages.length === 1 && currentRun.pages[0] === 3`, 'fallback run');
+  assert.equal(requests.length, before + 1);
+  assert.equal(requests[before].body.model, 'claude-sonnet-5-5');
+  assert.equal(await evaluate('pageResults.get(3).status'), 'ok');
+  const prices = await evaluate(`({ asked: costUsd('claude-sonnet-5-5', ${JSON.stringify(ANSWER_USAGE)}), served: costUsd(${JSON.stringify(FALLBACK_MODEL)}, ${JSON.stringify(ANSWER_USAGE)}) })`);
+  assert.ok(prices.served > prices.asked, 'the fallback model costs more in this test');
+  const cost = await evaluate('currentRun.cost');
+  assert.ok(Math.abs(cost - prices.served) < 1e-12, `cost ${cost} should be ${prices.served}`);
+  assert.match(await evaluate('costEl.textContent'), /Total cost: about \$/);
 });
 
 await step('a failed page can be retried after reload without regenerating successful pages', async () => {

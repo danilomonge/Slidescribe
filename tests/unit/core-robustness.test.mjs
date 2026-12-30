@@ -49,25 +49,27 @@ test('a page PDF.js cannot draw is marked as failed and the run goes on', async 
   assert.equal(run('requested.length'), 2);
 });
 
-function viewerHarness() {
+function fakeClassList(initial = []) {
+  const names = new Set(initial);
+  return {
+    contains: name => names.has(name),
+    add: name => names.add(name),
+    remove: name => names.delete(name),
+    toggle: (name, force = !names.has(name)) => { force ? names.add(name) : names.delete(name); return force; }
+  };
+}
+
+// A PDF whose pages load, draw and fail when the test says so, in any order.
+function fakePdf() {
   const drawn = [];
   const cancelled = [];
   const pending = new Map();
+  const failed = new Map();
   const renders = new Map();
-  const canvas = {
-    width: 0, height: 0,
-    getContext: () => ({ fillRect: noop, clearRect: noop, set fillStyle(_) {} })
-  };
-  const run = loadCore({
-    window: { devicePixelRatio: 1, innerWidth: 1000 },
-    document: { activeElement: null },
-    pageModal: { classList: { contains: () => false, remove: noop, add: noop }, setAttribute: noop },
-    pageModalTitle: { textContent: '' },
-    pageModalClose: { focus: noop },
-    pageModalCanvas: canvas,
-    pdf: {
-      // Each page loads when the test says so, in any order.
-      getPage: pg => new Promise(resolve => pending.set(pg, () => resolve({
+  const pdf = {
+    getPage: pg => new Promise((resolve, reject) => {
+      failed.set(pg, () => reject(new Error('Invalid PDF structure')));
+      pending.set(pg, () => resolve({
         getViewport: ({ scale }) => ({ width: 100 * scale, height: 75 * scale }),
         render: () => {
           let settle;
@@ -85,15 +87,35 @@ function viewerHarness() {
           renders.set(pg, () => settle.resolve());
           return task;
         }
-      })))
-    }
+      }));
+    })
+  };
+  return { pdf, drawn, cancelled, pending, failed, renders };
+}
+
+const tick = () => new Promise(resolve => setImmediate(resolve));
+const fakeContext = () => ({ fillRect: noop, clearRect: noop, set fillStyle(_) {} });
+
+function viewerHarness() {
+  const fake = fakePdf();
+  const warnings = [];
+  const run = loadCore({
+    console: { ...console, warn: (...args) => warnings.push(args.join(' ')) },
+    window: { devicePixelRatio: 1, innerWidth: 1000 },
+    document: { activeElement: null },
+    pageModal: { classList: { contains: () => false, remove: noop, add: noop }, setAttribute: noop },
+    pageModalTitle: { textContent: '' },
+    pageModalClose: { focus: noop },
+    pageModalCanvas: { width: 0, height: 0, classList: fakeClassList(), getContext: fakeContext },
+    pageModalMsg: { textContent: '', classList: fakeClassList(['hidden']) },
+    loadImage: () => Promise.reject(new Error('Bad image')),
+    pdf: fake.pdf
   });
-  const tick = () => new Promise(resolve => setImmediate(resolve));
-  return { run, drawn, cancelled, pending, renders, tick };
+  return { run, warnings, ...fake };
 }
 
 test('two quick clicks in the page viewer leave the last page drawn', async () => {
-  const { run, drawn, pending, renders, tick } = viewerHarness();
+  const { run, drawn, pending, renders } = viewerHarness();
   const first = run('openPageModal(1)');
   const second = run('openPageModal(2)');
   // The second page arrives first, then the first one arrives late.
@@ -108,7 +130,7 @@ test('two quick clicks in the page viewer leave the last page drawn', async () =
 });
 
 test('opening another page cancels a render still in progress', async () => {
-  const { run, drawn, cancelled, pending, renders, tick } = viewerHarness();
+  const { run, drawn, cancelled, pending, renders } = viewerHarness();
   const first = run('openPageModal(1)');
   pending.get(1)();
   await tick();
@@ -119,6 +141,144 @@ test('opening another page cancels a render still in progress', async () => {
   await Promise.all([first, second]);
   assert.deepEqual(drawn, [1, 2]);
   assert.deepEqual(cancelled, [1]);
+});
+
+test('the viewer says so when a page cannot be drawn, and the next page clears it', async () => {
+  const { run, failed, pending, renders, warnings } = viewerHarness();
+  const broken = run('openPageModal(4)');
+  failed.get(4)();
+  await broken;
+  assert.equal(run('pageModalMsg.textContent'), 'Page 4 could not be drawn from the PDF.');
+  assert.equal(run('pageModalMsg.classList.contains("hidden")'), false);
+  assert.equal(run('pageModalCanvas.classList.contains("hidden")'), true);
+  assert.equal(warnings.length, 1);
+
+  const next = run('openPageModal(1)');
+  assert.equal(run('pageModalMsg.classList.contains("hidden")'), true);
+  pending.get(1)();
+  await tick();
+  renders.get(1)();
+  await next;
+  assert.equal(run('pageModalMsg.textContent'), '');
+  assert.equal(run('pageModalCanvas.classList.contains("hidden")'), false);
+});
+
+test('a page replaced or cancelled in the viewer shows no message', async () => {
+  const { run, failed, pending, renders, warnings } = viewerHarness();
+  const first = run('openPageModal(1)');
+  const second = run('openPageModal(2)');
+  // The first page fails after the second one was asked for: nothing to say.
+  failed.get(1)();
+  await first;
+  pending.get(2)();
+  await tick();
+  run('closePageModal()');
+  await second;
+  assert.equal(run('pageModalMsg.classList.contains("hidden")'), true);
+  assert.equal(run('pageModalCanvas.classList.contains("hidden")'), false);
+  assert.deepEqual(warnings, []);
+  assert.equal(renders.size, 1);
+});
+
+test('the viewer says so when a page image cannot be shown', async () => {
+  const { run } = viewerHarness();
+  await run('openImageModal("data:image/jpeg;base64,", "Page 2")');
+  assert.equal(run('pageModalMsg.textContent'), 'This image could not be shown.');
+  assert.equal(run('pageModalCanvas.classList.contains("hidden")'), true);
+});
+
+function thumbnailHarness() {
+  const fake = fakePdf();
+  const warnings = [];
+  const observers = [];
+  class FakeObserver {
+    constructor(callback) { this.callback = callback; this.targets = []; this.disconnected = false; observers.push(this); }
+    observe(target) { this.targets.push(target); }
+    unobserve() {}
+    disconnect() { this.disconnected = true; }
+    // Every thumbnail scrolls into view at once.
+    showAll() { this.callback(this.targets.map(target => ({ isIntersecting: true, target }))); }
+  }
+  const el = (tag, props = {}) => {
+    const node = {
+      tag, ...props, dataset: {}, children: [],
+      append(...nodes) { this.children.push(...nodes); },
+      addEventListener: noop,
+      querySelector(selector) { return this.children.find(child => child.tag === selector) || null; }
+    };
+    if (tag === 'canvas') Object.assign(node, { width: 0, height: 0, getContext: fakeContext });
+    return node;
+  };
+  const run = loadCore({
+    console: { ...console, warn: (...args) => warnings.push(args.join(' ')) },
+    IntersectionObserver: FakeObserver,
+    el,
+    previewRenderToken: 0,
+    previewWrap: { classList: fakeClassList(['hidden']) },
+    previewTitle: { textContent: '' },
+    previewHint: { textContent: '' },
+    thumbGrid: { children: [], replaceChildren(...nodes) { this.children = nodes; } },
+    // A run is going, so the thumbnails have no bin and the selection is locked.
+    isRunning: true, currentRun: null, pageResults: new Map(),
+    selectedPages: [1, 2, 3],
+    pdf: fake.pdf
+  });
+  return { run, warnings, observers, ...fake };
+}
+
+test('redrawing the thumbnail grid cancels the thumbnails still being drawn', async () => {
+  const { run, warnings, observers, drawn, cancelled, pending, renders } = thumbnailHarness();
+  run('renderPreview()');
+  observers[0].showAll();
+  pending.get(1)();
+  pending.get(2)();
+  await tick();
+  assert.deepEqual(drawn, [1, 2]);
+  assert.equal(run('thumbRenderTasks.size'), 2);
+  const oldPage3 = pending.get(3);
+
+  run('renderPreview()');
+  assert.equal(observers[0].disconnected, true);
+  assert.deepEqual(cancelled.sort(), [1, 2]);
+  assert.equal(run('thumbRenderTasks.size'), 0);
+  // A page of the old grid that loads late is not drawn at all.
+  oldPage3();
+  await tick();
+  assert.deepEqual(drawn, [1, 2]);
+  // Cancelling is expected, so it is not reported as a problem.
+  assert.deepEqual(warnings, []);
+
+  // The new grid draws normally and lets go of its finished renders.
+  observers[1].showAll();
+  pending.get(1)();
+  await tick();
+  renders.get(1)();
+  await tick();
+  assert.deepEqual(drawn, [1, 2, 1]);
+  assert.deepEqual(cancelled.sort(), [1, 2]);
+  assert.equal(run('thumbRenderTasks.size'), 0);
+});
+
+test('a thumbnail PDF.js cannot draw is still reported', async () => {
+  const { run, warnings, observers, failed } = thumbnailHarness();
+  run('renderPreview()');
+  observers[0].showAll();
+  failed.get(2)();
+  await tick();
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /Could not draw page 2/);
+});
+
+test('with no PDF left, redrawing the grid also stops the thumbnails', async () => {
+  const { run, observers, pending, cancelled } = thumbnailHarness();
+  run('renderPreview()');
+  observers[0].showAll();
+  pending.get(1)();
+  await tick();
+  run('pdf = null');
+  run('renderPreview()');
+  assert.deepEqual(cancelled, [1]);
+  assert.equal(run('previewWrap.classList.contains("hidden")'), true);
 });
 
 test('the live cost uses the price of the model that answered when it is known', () => {
