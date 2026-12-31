@@ -19,7 +19,11 @@ async function loadFile(file) {
     }
   }
   hideError();
-  await loadPdfSource(await file.arrayBuffer(), { name: file.name, size: file.size }, { fresh: true });
+  // The file chosen last wins, even if an earlier, larger one is still being read.
+  const token = ++pdfLoadToken;
+  const bytes = await file.arrayBuffer();
+  if (!isCurrentPdfLoad(token)) return;
+  await loadPdfSource(bytes, { name: file.name, size: file.size }, { fresh: true });
 }
 
 // Two PDFs dropped one right after the other open at the same time. Each load

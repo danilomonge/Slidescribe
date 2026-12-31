@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { waitForChrome } from './wait-for-chrome.mjs';
+import { portraitPdf } from './make-pdf.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const outDir = join(root, 'tests/e2e/output');
@@ -398,6 +399,38 @@ await step('start over clears everything', async () => {
   await waitFor(`pdf === null && currentRun === null`, 'reset');
   assert.equal(await evaluate(`fileBadge.classList.contains('hidden')`), true);
   assert.equal(await evaluate('runBtn.disabled'), true);
+});
+
+await step('two PDFs chosen one right after the other end with the second on screen', async () => {
+  const second = join(outDir, 'two-pages.pdf');
+  writeFileSync(second, portraitPdf(2));
+  const before = problems.length;
+  const { root: doc } = await cdp.send('DOM.getDocument', { depth: -1 });
+  const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: doc.nodeId, selector: '#fileInput' });
+  // Both files are sent without waiting in between, so the four-page slides are
+  // still loading when the two-page PDF arrives.
+  await Promise.all([
+    cdp.send('DOM.setFileInputFiles', { nodeId, files: [join(root, 'tests/fixtures/sample-slides.pdf')] }),
+    cdp.send('DOM.setFileInputFiles', { nodeId, files: [second] })
+  ]);
+  await waitFor(`pdf && pdf.numPages === 2 && document.querySelectorAll('#thumbGrid .thumb').length === 2`, 'the second PDF');
+  // A late first load would replace the second one within this time.
+  await sleep(1500);
+  assert.equal(await evaluate('pdf.numPages'), 2);
+  assert.equal(await evaluate('fileName.textContent'), 'two-pages.pdf');
+  assert.match(await evaluate('fileSize.textContent'), /, 2 pages$/);
+  assert.equal(await evaluate('previewTitle.textContent'), 'All 2 pages');
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('#thumbGrid .pg')].map(n => n.textContent)`), ['1', '2']);
+  await waitFor(`[...document.querySelectorAll('#thumbGrid canvas')].every(c => c.width > 0)`, 'thumbnails drawn');
+  // The thumbnails come from the portrait PDF, not from the landscape slides.
+  assert.equal(await evaluate(`[...document.querySelectorAll('#thumbGrid canvas')].every(c => c.height > c.width)`), true, 'portrait thumbnails');
+  assert.equal(await evaluate(`thumbGrid.classList.contains('landscape')`), false);
+  assert.equal(await evaluate(`[...document.querySelectorAll('#thumbGrid .thumb')].some(n => n.dataset.mark === 'failed')`), false, 'no thumbnail marked as failed');
+  assert.equal(await evaluate(`errBanner.classList.contains('hidden')`), true, `error shown: ${await evaluate('errMsg.textContent')}`);
+  assert.deepEqual(problems.slice(before), []);
+  await screenshot('5-two-pdfs');
+  await evaluate('resetBtn.click()');
+  await waitFor(`pdf === null && currentRun === null`, 'reset');
 });
 
 await step('the layout holds on a phone', async () => {
