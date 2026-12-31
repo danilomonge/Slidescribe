@@ -158,6 +158,29 @@ test('an older PDF that fails to open late shows no error over the newer one', a
   assert.deepEqual([...run('__events')].filter(step => step.startsWith('error')), []);
 });
 
+test('the PDF chosen last is shown even when an earlier, larger file finishes reading later', async () => {
+  const { run, events } = loadingHarness();
+  const docs = { 8: fakeDoc('big', events, { numPages: 4 }), 2: fakeDoc('small', events, { numPages: 2 }) };
+  const opened = [];
+  // The file's size in bytes says which document PDF.js opens.
+  run('(open => { pdfjsLib.getDocument = ({ data }) => ({ promise: Promise.resolve(open(data.length)), destroy: () => Promise.resolve() }); })')(size => { opened.push(docs[size].name); return docs[size]; });
+  const reading = { big: deferred(), small: deferred() };
+  const file = name => ({ name: `${name}.pdf`, type: 'application/pdf', size: 4, arrayBuffer: () => reading[name].promise });
+
+  const first = run('loadFile')(file('big'));
+  const second = run('loadFile')(file('small'));
+  // The small file is read first, the big one only afterwards.
+  reading.small.resolve(new ArrayBuffer(2));
+  await second;
+  reading.big.resolve(new ArrayBuffer(8));
+  await first;
+  await tick();
+  assert.equal(run('pdf.name'), 'small');
+  assert.equal(run('fileName.textContent'), 'small.pdf');
+  // The big file was never opened, so nothing of it is left to let go.
+  assert.deepEqual(opened, ['small']);
+});
+
 test('a load overtaken while it reads its first page steps aside without an error', async () => {
   const { run, events, open } = loadingHarness();
   run('renderPreview = () => { __events.push(`draw ${pdf.name}`); }');
