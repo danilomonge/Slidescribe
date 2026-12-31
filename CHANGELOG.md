@@ -25,6 +25,10 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - When a run stops, unfinished pages say they are waiting to resume.
 
 ### Fixed
+- Two PDFs dropped one right after the other no longer get mixed up: the newer one is shown, and
+  an older one that finishes opening late is let go without an error.
+- The end-to-end test waits up to 30 s for Chrome to start, and says how long it waited when it
+  cannot connect.
 - Start over and loading another PDF now let go of the previous document (its pages, fonts and
   worker thread) once nothing is drawing from it, instead of keeping it in memory.
 - A thumbnail that cannot be drawn shows the failed mark instead of staying blank.

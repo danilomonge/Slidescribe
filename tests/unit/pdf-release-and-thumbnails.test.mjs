@@ -41,7 +41,7 @@ function loadingHarness() {
     getDocument: () => {
       const next = opening.shift();
       const task = {
-        promise: next.fails ? Promise.reject(new Error('Invalid PDF structure')) : Promise.resolve(next.doc),
+        promise: next.promise ?? (next.fails ? Promise.reject(new Error('Invalid PDF structure')) : Promise.resolve(next.doc)),
         destroy: () => { events.push('destroy loading task'); return Promise.resolve(); }
       };
       return task;
@@ -66,7 +66,10 @@ function loadingHarness() {
   run('stopThumbnailRenders = () => { __events.push("stop thumbnails"); return ++previewRenderToken; }');
   run('closePageModal = () => { __events.push("close viewer"); }');
   const steps = () => [...run('__events'), ...events];
-  const open = entry => { opening.push(entry); return run('loadPdfSource(new ArrayBuffer(4), { name: "slides.pdf", size: 4 })'); };
+  const open = (entry, name = 'slides.pdf', { fresh = false } = {}) => {
+    opening.push(entry);
+    return run(`loadPdfSource(new ArrayBuffer(4), { name: ${JSON.stringify(name)}, size: 4 }, { fresh: ${fresh} })`);
+  };
   return { run, events, warnings, open, steps, clearSteps: () => { run('__events.length = 0'); events.length = 0; } };
 }
 
@@ -111,6 +114,91 @@ test('a PDF that refuses to be destroyed is only reported', async () => {
   assert.equal(stubborn.destroyed, 1);
   assert.equal(warnings.length, 1);
   assert.match(warnings[0], /Could not release the previous PDF/);
+});
+
+// A promise that the test settles by hand, to finish loads in any order.
+function deferred() {
+  let resolve, reject;
+  const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+}
+
+test('an older PDF that finishes opening late does not replace the newer one', async () => {
+  const { run, events, open } = loadingHarness();
+  run('showError = message => { __events.push(`error ${message}`); }');
+  const older = fakeDoc('older', events);
+  const newer = fakeDoc('newer', events);
+  const slow = deferred();
+  const first = open({ promise: slow.promise }, 'older.pdf');
+  assert.equal(await open({ doc: newer }, 'newer.pdf'), true);
+
+  slow.resolve(older);
+  assert.equal(await first, false);
+  await tick();
+  assert.equal(run('pdf.name'), 'newer');
+  assert.equal(run('fileName.textContent'), 'newer.pdf');
+  // The late document is let go; the one on screen is kept.
+  assert.equal(older.destroyed, 1);
+  assert.equal(newer.destroyed, 0);
+  assert.deepEqual([...run('__events')].filter(step => step.startsWith('error')), []);
+});
+
+test('an older PDF that fails to open late shows no error over the newer one', async () => {
+  const { run, events, open } = loadingHarness();
+  run('showError = message => { __events.push(`error ${message}`); }');
+  const slow = deferred();
+  const first = open({ promise: slow.promise }, 'broken.pdf');
+  assert.equal(await open({ doc: fakeDoc('newer', events) }, 'newer.pdf'), true);
+
+  slow.reject(new Error('Invalid PDF structure'));
+  assert.equal(await first, false);
+  await tick();
+  assert.equal(run('pdf.name'), 'newer');
+  assert.ok(events.includes('destroy loading task'));
+  assert.deepEqual([...run('__events')].filter(step => step.startsWith('error')), []);
+});
+
+test('a load overtaken while it reads its first page steps aside without an error', async () => {
+  const { run, events, open } = loadingHarness();
+  run('renderPreview = () => { __events.push(`draw ${pdf.name}`); }');
+  const older = fakeDoc('older', events);
+  const firstPage = deferred();
+  older.getPage = () => firstPage.promise;
+  const first = open({ doc: older }, 'older.pdf');
+  await tick();
+  assert.equal(run('pdf.name'), 'older');
+
+  const newer = fakeDoc('newer', events);
+  assert.equal(await open({ doc: newer }, 'newer.pdf'), true);
+  assert.equal(older.destroyed, 1);
+  // The destroyed document can no longer hand out its page.
+  firstPage.reject(new Error('Transport destroyed'));
+  assert.equal(await first, false);
+  assert.equal(run('pdf.name'), 'newer');
+  assert.deepEqual([...run('__events')].filter(step => step.startsWith('draw')), ['draw newer']);
+});
+
+test('a load overtaken while the old run is cleared does not draw over the newer PDF', async () => {
+  const { run, events, open } = loadingHarness();
+  run('renderPreview = () => { __events.push(`draw ${pdf.name}`); }');
+  const clearing = deferred();
+  // Clearing the first run waits; the second one is quick.
+  run('(wait => { let calls = 0; discardRun = () => (calls++ === 0 ? wait : Promise.resolve()); })')(clearing.promise);
+  const older = fakeDoc('older', events);
+  const first = open({ doc: older }, 'older.pdf', { fresh: true });
+  await tick();
+  assert.equal(run('pdf.name'), 'older');
+
+  assert.equal(await open({ doc: fakeDoc('newer', events) }, 'newer.pdf', { fresh: true }), true);
+  // The page range typed for the newer PDF stays.
+  run('pgFrom.value = "2"');
+  clearing.resolve();
+  assert.equal(await first, false);
+  await tick();
+  assert.equal(run('pdf.name'), 'newer');
+  assert.equal(run('pgFrom.value'), '2');
+  assert.equal(older.destroyed, 1);
+  assert.deepEqual([...run('__events')].filter(step => step.startsWith('draw')), ['draw newer']);
 });
 
 test('Start over destroys the PDF only once the run in progress has stopped', async () => {

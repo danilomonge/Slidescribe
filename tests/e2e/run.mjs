@@ -12,6 +12,7 @@ import { extname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
+import { waitForChrome } from './wait-for-chrome.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const outDir = join(root, 'tests/e2e/output');
@@ -49,17 +50,7 @@ const chrome = spawn(chromePath, [
   `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--window-size=1280,900', 'about:blank'
 ], { stdio: 'ignore' });
 
-let pageWs, browserWs;
-for (let i = 0; i < 100 && !pageWs; i++) {
-  try {
-    const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
-    const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
-    const page = targets.find(t => t.type === 'page');
-    if (page) { pageWs = page.webSocketDebuggerUrl; browserWs = version.webSocketDebuggerUrl; }
-  } catch { /* not up yet */ }
-  if (!pageWs) await sleep(100);
-}
-assert.ok(pageWs, 'Could not connect to Chrome');
+const { pageWs, browserWs } = await waitForChrome(port);
 
 function connect(url) {
   const ws = new WebSocket(url);
