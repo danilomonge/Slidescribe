@@ -22,41 +22,62 @@ async function loadFile(file) {
   await loadPdfSource(await file.arrayBuffer(), { name: file.name, size: file.size }, { fresh: true });
 }
 
+// Two PDFs dropped one right after the other open at the same time. Each load
+// takes a number, and only the newest one may change what is shown: an older
+// load that finishes late lets go of its own document and steps aside quietly.
+let pdfLoadToken = 0;
+const isCurrentPdfLoad = token => token === pdfLoadToken;
+
 async function loadPdfSource(bytes, meta, { fresh = false, selection = null } = {}) {
+  const token = ++pdfLoadToken;
   closePageModal();
   if (missingPdfReader()) { showError(missingPdfReader()); return false; }
   let loadingTask = null;
+  let doc;
   try {
     loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(bytes.slice(0)), isEvalSupported: false });
-    const doc = await loadingTask.promise;
-    const previous = pdf;
-    pdf = doc;
-    if (previous && previous !== doc) {
-      // Nothing may still be drawing from the old document when it goes.
-      stopThumbnailRenders();
-      closePageModal();
-      releasePdf(previous);
-    }
+    doc = await loadingTask.promise;
   } catch (error) {
     // A PDF that failed to open still holds its worker until it is destroyed.
     releasePdf(loadingTask);
+    // A newer PDF is already on its way, so this failure is old news.
+    if (!isCurrentPdfLoad(token)) return false;
     showError(`This PDF could not be opened. ${error?.message || ''}`.trim());
     return false;
+  }
+  if (!isCurrentPdfLoad(token)) { releasePdf(doc); return false; }
+  const previous = pdf;
+  pdf = doc;
+  if (previous && previous !== doc) {
+    // Nothing may still be drawing from the old document when it goes.
+    stopThumbnailRenders();
+    closePageModal();
+    releasePdf(previous);
   }
   pdfBuffer = bytes;
   pdfFileMeta = { name: meta.name, size: meta.size };
   fileName.textContent = meta.name;
-  fileSize.textContent = `${formatBytes(meta.size)}, ${pdf.numPages} ${pdf.numPages === 1 ? 'page' : 'pages'}`;
+  fileSize.textContent = `${formatBytes(meta.size)}, ${doc.numPages} ${doc.numPages === 1 ? 'page' : 'pages'}`;
   fileBadge.classList.remove('hidden');
 
   if (fresh) {
     await discardRun();
+    // A newer PDF took over while the old run was cleared; it releases this one.
+    if (!isCurrentPdfLoad(token)) return false;
     pgFrom.value = '';
     pgTo.value = '';
   }
-  initializePageSelection(pdf.numPages, selection);
+  initializePageSelection(doc.numPages, selection);
   syncPageInputs();
-  const first = (await pdf.getPage(1)).getViewport({ scale: 1 });
+  let first;
+  try {
+    first = (await doc.getPage(1)).getViewport({ scale: 1 });
+  } catch (error) {
+    // Asking a document that was let go for a page fails; that is expected.
+    if (!isCurrentPdfLoad(token)) return false;
+    throw error;
+  }
+  if (!isCurrentPdfLoad(token)) return false;
   const ratio = first.width / first.height;
   thumbGrid.style.setProperty('--thumb-ratio', ratio.toFixed(4));
   thumbGrid.classList.toggle('landscape', ratio > 1.1);
