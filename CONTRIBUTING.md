@@ -29,7 +29,7 @@ everything except PDF export, which needs the bundled font served over http.
    node tests/e2e/run.mjs
    ```
 
-   The end-to-end test needs Node 22, Chrome, `unzip` and `pdftotext` (poppler).
+   The end-to-end test needs Node 22 or newer, Chrome, `unzip` and `pdftotext` (poppler).
 4. If your change affects what Claude returns, also try it once with a real PDF and key.
 5. Open a pull request against `main` and fill in the PR template. CI runs both test suites.
 

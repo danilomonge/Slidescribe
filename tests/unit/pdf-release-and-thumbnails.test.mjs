@@ -393,3 +393,42 @@ test('a thumbnail cancelled by a redraw is not marked, and a redraw tries again'
   assert.equal(thumb(3).dataset.mark ?? '', '');
   assert.equal(thumb(3).querySelector('.pen-mark'), null);
 });
+
+test('a file that cannot be read shows an error instead of failing silently', async () => {
+  const { run, events } = loadingHarness();
+  run('showError = message => { __events.push(`error ${message}`); }');
+  run('fileInput.value = "C:\\\\fakepath\\\\gone.pdf"');
+  const opened = [];
+  run('(open => { pdfjsLib.getDocument = () => { open(); return { promise: new Promise(() => {}), destroy: () => Promise.resolve() }; }; })')(() => opened.push('opened'));
+  const file = { name: 'gone.pdf', type: 'application/pdf', size: 4, arrayBuffer: () => Promise.reject(new Error('The requested file could not be read.')) };
+
+  await run('loadFile')(file);
+  const errors = [...run('__events')].filter(step => step.startsWith('error'));
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /This file could not be read/);
+  assert.match(errors[0], /The requested file could not be read\./);
+  // Nothing was opened, and the same file can be picked again.
+  assert.deepEqual(opened, []);
+  assert.equal(run('fileInput.value'), '');
+  assert.deepEqual(events, []);
+});
+
+test('an older file that fails to read late shows no error over the newer PDF', async () => {
+  const { run, events } = loadingHarness();
+  run('showError = message => { __events.push(`error ${message}`); }');
+  const docs = { 2: fakeDoc('small', events, { numPages: 2 }) };
+  run('(open => { pdfjsLib.getDocument = ({ data }) => ({ promise: Promise.resolve(open(data.length)), destroy: () => Promise.resolve() }); })')(size => docs[size]);
+  const reading = { big: deferred(), small: deferred() };
+  const file = name => ({ name: `${name}.pdf`, type: 'application/pdf', size: 4, arrayBuffer: () => reading[name].promise });
+
+  const first = run('loadFile')(file('big'));
+  const second = run('loadFile')(file('small'));
+  reading.small.resolve(new ArrayBuffer(2));
+  await second;
+  reading.big.reject(new Error('The requested file could not be read.'));
+  await first;
+  await tick();
+  assert.equal(run('pdf.name'), 'small');
+  assert.equal(run('fileName.textContent'), 'small.pdf');
+  assert.deepEqual([...run('__events')].filter(step => step.startsWith('error')), []);
+});

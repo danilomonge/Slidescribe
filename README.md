@@ -94,7 +94,7 @@ node tests/e2e/run.mjs                 # the whole app in headless Chrome
 The end-to-end test runs the real page in headless Chrome with the Anthropic API replaced by
 scripted responses, so it is free and needs no key. It covers retries, refusals, cut-short
 answers, the exact request sent, both exports, reload persistence, cancelling and the phone
-layout, and fails on any console error or CSP violation. It needs Node 22, Chrome, `unzip`
+layout, and fails on any console error or CSP violation. It needs Node 22 or newer, Chrome, `unzip`
 and `pdftotext`. Both suites run in CI on every push and pull request.
 
 ## Project structure

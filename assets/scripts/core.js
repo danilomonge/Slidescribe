@@ -21,7 +21,17 @@ async function loadFile(file) {
   hideError();
   // The file chosen last wins, even if an earlier, larger one is still being read.
   const token = ++pdfLoadToken;
-  const bytes = await file.arrayBuffer();
+  let bytes;
+  try {
+    bytes = await file.arrayBuffer();
+  } catch (error) {
+    // A newer PDF is already on its way, so this failure is old news.
+    if (!isCurrentPdfLoad(token)) return;
+    // Lets the same file be picked again once it can be read.
+    fileInput.value = '';
+    showError(`This file could not be read. It may have been moved, deleted or changed since it was chosen; choose it again. ${error?.message || ''}`.trim());
+    return;
+  }
   if (!isCurrentPdfLoad(token)) return;
   await loadPdfSource(bytes, { name: file.name, size: file.size }, { fresh: true });
 }
