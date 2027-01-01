@@ -29,6 +29,9 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   an older one that finishes opening late is let go without an error.
 - The PDF chosen last is shown even when an earlier, larger file is still being read from disk.
   Before, the earlier file could win because the order depended on which read finished first.
+- A PDF that cannot be read from disk (moved, deleted or changed after it was chosen) now shows an
+  error and can be picked again. Before, nothing happened. An older file that fails to read after a
+  newer one was chosen shows no error over it.
 - The end-to-end test loads two PDFs one right after the other and checks that the second one's
   pages and thumbnails are on screen with no error. CI runs the tests on Node 24.
 - The end-to-end test waits up to 30 s for Chrome to start, and says how long it waited when it
